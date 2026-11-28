@@ -1198,7 +1198,7 @@ sub i_untagged : Tests(1) {
     );
 }
 
-sub vsx_system_mac : Tests(4) {
+sub vsx_system_mac : Tests(6) {
     my $test = shift;
     my $info = $test->{info};
 
@@ -1212,12 +1212,20 @@ sub vsx_system_mac : Tests(4) {
     $info->{_vsx_system_mac} = pack( 'H*', '0200cb120600' );
     is( $info->vsx_system_mac(),
         '02:00:cb:12:06:00', 'vsx_system_mac__octets__returns_mac' );
+    $info->{_vsx_system_mac} = "02:00:cb:12:06:00 \0\0";
+    is( $info->vsx_system_mac(),
+        '02:00:cb:12:06:00',
+        'vsx_system_mac__text_padded_with_spaces_and_nuls__returns_mac' );
+    $info->{_vsx_system_mac} = pack( 'H*', '0200cb122000' );
+    is( $info->vsx_system_mac(),
+        '02:00:cb:12:20:00',
+        'vsx_system_mac__octets_ending_in_space_and_nul__kept_whole' );
     $info->{_vsx_system_mac} = 'garbage';
     is( $info->vsx_system_mac(),
         undef, 'vsx_system_mac__not_a_mac__returns_undef' );
 }
 
-sub vsx_keepalive_peer : Tests(9) {
+sub vsx_keepalive_peer : Tests(11) {
     my $test = shift;
     my $info = $test->{info};
 
@@ -1253,6 +1261,13 @@ sub vsx_keepalive_peer : Tests(9) {
     $info->{_vsx_keepalive_peer} = '';
     is( $info->vsx_keepalive_peer(),
         undef, 'vsx_keepalive_peer__empty__returns_undef' );
+    $info->{_vsx_keepalive_peer} = "10.127.255.1 \0";
+    is( $info->vsx_keepalive_peer(),
+        '10.127.255.1', 'vsx_keepalive_peer__text_padded__returns_address' );
+    $info->{_vsx_keepalive_peer} = pack( 'C4', 10, 127, 0, 32 );
+    is( $info->vsx_keepalive_peer(),
+        '10.127.0.32',
+        'vsx_keepalive_peer__octets_ending_in_space__kept_whole' );
 }
 
 sub vsx_role : Tests(1) {
@@ -1262,11 +1277,14 @@ sub vsx_role : Tests(1) {
         'primary', 'vsx_role__served__returns_role' );
 }
 
-sub vsx_isl_port : Tests(1) {
+sub vsx_isl_port : Tests(2) {
     my $test = shift;
     $test->{info}{_vsx_isl_port} = 'lag256';
     is( $test->{info}->vsx_isl_port(),
         'lag256', 'vsx_isl_port__served__returns_interface_name' );
+    $test->{info}{_vsx_isl_port} = '0';
+    is( $test->{info}->vsx_isl_port(),
+        '0', 'vsx_isl_port__no_isl__returns_0' );
 }
 
 sub vsx_isl_state : Tests(1) {
@@ -1320,6 +1338,7 @@ sub _prime_vsx {
 
 sub mlag_domains : Tests(1) {
     my $test = shift;
+    my $mib  = 'ARUBAWIRED-VSX-MIB::';
     $test->_prime_vsx();
     cmp_deeply(
         $test->{info}->mlag_domains(),
@@ -1331,13 +1350,11 @@ sub mlag_domains : Tests(1) {
                 peer_link  => 1024,
                 status     => 'inSync',
                 sources    => {
-                    system_mac =>
-                        'ARUBAWIRED-VSX-MIB::arubaWiredVsxDeviceOperSystemID',
-                    role => 'ARUBAWIRED-VSX-MIB::arubaWiredVsxDeviceRole',
-                    peer =>
-                        'ARUBAWIRED-VSX-MIB::arubaWiredVsxKeepAlivePeerIPAddr',
-                    peer_link => 'ARUBAWIRED-VSX-MIB::arubaWiredVsxIslPort',
-                    status => 'ARUBAWIRED-VSX-MIB::arubaWiredVsxIslOperState',
+                    system_mac => "${mib}arubaWiredVsxDeviceOperSystemID",
+                    role       => "${mib}arubaWiredVsxDeviceRole",
+                    peer       => "${mib}arubaWiredVsxKeepAlivePeerIPAddr",
+                    peer_link  => "${mib}arubaWiredVsxIslPort",
+                    status     => "${mib}arubaWiredVsxIslOperState",
                 },
             }
         },
@@ -1455,6 +1472,95 @@ sub lag_groups_complete__vsx_walk_incomplete__returns_0 : Tests(1) {
     $test->{info}{walk_status}{vsx_agg_type} = { complete => 0 };
     is( $test->{info}->lag_groups_complete(),
         0, 'lag_groups_complete__vsx_walk_incomplete__returns_0' );
+}
+
+sub mlag_domains__role_not_configured_isl_named__returns_domain : Tests(2) {
+    my $test = shift;
+    $test->_prime_vsx( vsx_role => 'notConfigured' );
+    my $domain = $test->{info}->mlag_domains()->{vsx};
+    is( $domain->{role}, 'notConfigured',
+        'mlag_domains__role_not_configured_isl_named__returns_domain' );
+    is( $domain->{peer_link},
+        1024, 'mlag_domains__role_not_configured_isl_named__has_peer_link' );
+}
+
+sub mlag_domains__role_not_configured_isl_empty__returns_empty_hash :
+    Tests(1) {
+    my $test = shift;
+    $test->_prime_vsx( vsx_role => 'notConfigured', vsx_isl_port => '' );
+    cmp_deeply( $test->{info}->mlag_domains(),
+        {},
+        'mlag_domains__role_not_configured_isl_empty__returns_empty_hash' );
+}
+
+sub mlag_domains__isl_name_padded__peer_link_found : Tests(1) {
+    my $test = shift;
+    $test->_prime_vsx( vsx_isl_port => "lag256 \0" );
+    is( $test->{info}->mlag_domains()->{vsx}{peer_link},
+        1024, 'mlag_domains__isl_name_padded__peer_link_found' );
+}
+
+sub mlag_domains__isl_name_duplicated__peer_link_absent : Tests(2) {
+    my $test = shift;
+    $test->_prime_vsx();
+    $test->_prime_columns(
+        i_index => { 778 => 778, 788 => 788, 1024 => 1024, 2048 => 2048 },
+        i_description => {
+            778  => 'lag10',
+            788  => 'lag20',
+            1024 => 'lag256',
+            2048 => 'lag256',
+        },
+    );
+    my $domain = $test->{info}->mlag_domains()->{vsx};
+    ok( $domain, 'mlag_domains__isl_name_duplicated__domain_still_reported' );
+    ok( !exists $domain->{peer_link},
+        'mlag_domains__isl_name_duplicated__peer_link_absent' );
+}
+
+sub lag_groups__isl_name_duplicated__no_peer_link : Tests(1) {
+    my $test = shift;
+    $test->_prime_vsx();
+    $test->_prime_columns(
+        i_index => { 778 => 778, 788 => 788, 1024 => 1024, 2048 => 2048 },
+        i_description => {
+            778  => 'lag10',
+            788  => 'lag20',
+            1024 => 'lag256',
+            2048 => 'lag256',
+        },
+    );
+    my $groups = $test->{info}->lag_groups();
+    ok( !grep( { $_->{peer_link} } values %$groups ),
+        'lag_groups__isl_name_duplicated__no_peer_link'
+    );
+}
+
+sub lag_groups__isl_listed_multichassis__peer_link_without_mc : Tests(2) {
+    my $test = shift;
+    $test->_prime_vsx();
+    $test->_prime_columns(
+        vsx_agg_type => {
+            778  => 'multiChassis',
+            788  => 'multiChassis',
+            1024 => 'multiChassis'
+        }
+    );
+    my $record = $test->{info}->lag_groups()->{1024};
+    is( $record->{peer_link}, 1,
+        'lag_groups__isl_listed_multichassis__marked_peer_link' );
+    ok( !exists $record->{mc}, 'lag_groups__isl_listed_multichassis__no_mc' );
+}
+
+sub lag_groups__lag_has_no_name__group_is_ifindex : Tests(1) {
+    my $test = shift;
+    $test->_prime_vsx();
+    $test->_prime_columns(
+        i_index       => { 788 => 788,     1024 => 1024 },
+        i_description => { 788 => 'lag20', 1024 => 'lag256' },
+    );
+    is( $test->{info}->lag_groups()->{778}{mc}{group},
+        778, 'lag_groups__lag_has_no_name__group_is_ifindex' );
 }
 
 1;

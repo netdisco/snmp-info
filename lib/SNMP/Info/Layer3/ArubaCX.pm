@@ -138,14 +138,25 @@ $VERSION = '3.985005';
     'vsx_keepalive_peer' => \&_munge_vsx_addr,
 );
 
+# Cleans text as interfaces() cleans ifDescr: no control characters and no
+# surrounding spaces
+sub _vsx_text {
+    my $value = shift;
+    return unless defined $value;
+    ( my $text = $value ) =~ s/[[:cntrl:]]//g;
+    $text =~ s/^\s+|\s+$//g;
+    return $text;
+}
+
 # The VSX system ID is a MAC in text; the keepalive peer is an InetAddress
 # that AOS-CX can serve as text. Accept text or raw octets for both, and
 # format a text address as its octets would be, so both forms compare equal
 sub _munge_vsx_mac {
     my $value = shift;
     return unless defined $value;
-    if ( $value =~ /^[[:xdigit:]]{2}(?:[:-][[:xdigit:]]{2}){5}$/ ) {
-        ( my $mac = lc $value ) =~ tr/-/:/;
+    my $text = _vsx_text($value);
+    if ( $text =~ /^[[:xdigit:]]{2}(?:[:-][[:xdigit:]]{2}){5}$/ ) {
+        ( my $mac = lc $text ) =~ tr/-/:/;
         return $mac;
     }
     return SNMP::Info::munge_mac($value) if length $value == 6;
@@ -155,8 +166,9 @@ sub _munge_vsx_mac {
 sub _munge_vsx_addr {
     my $value = shift;
     return unless defined $value and length $value;
-    my $octets = Socket::inet_pton( Socket::AF_INET(), $value )
-        // Socket::inet_pton( Socket::AF_INET6(), $value );
+    my $text   = _vsx_text($value);
+    my $octets = Socket::inet_pton( Socket::AF_INET(), $text )
+        // Socket::inet_pton( Socket::AF_INET6(), $text );
     unless ( defined $octets ) {
         return unless length $value == 4 or length $value == 16;
         $octets = $value;
@@ -752,10 +764,12 @@ sub _aoscx_rpvst_designated {
     return SNMP::Info::Bridge::_stp_bridge_id_parts( undef, undef, $mac );
 }
 
-# The ISL is served by interface name; "0" or empty means none is configured
+# The ISL is served by interface name; "0" or empty means none is
+# configured. interfaces() suffixes a repeated ifDescr with its ifIndex, so
+# a name two interfaces share matches neither
 sub _vsx_isl_ifindex {
     my $cx   = shift;
-    my $name = $cx->vsx_isl_port();
+    my $name = _vsx_text( scalar $cx->vsx_isl_port() );
     return unless defined $name and length $name and $name ne '0';
     my $interfaces = $cx->interfaces() || {};
     my ($ifindex) = grep { ( $interfaces->{$_} // '' ) eq $name }
@@ -806,8 +820,10 @@ sub _lag_vendor_groups {
     return unless %{ $cx->_lag_vendor_domains() };
     my $types      = $cx->vsx_agg_type() || {};
     my $interfaces = $cx->interfaces()   || {};
+    my $isl        = $cx->_vsx_isl_ifindex();
     foreach my $ifindex ( keys %$types ) {
         next unless ( $types->{$ifindex} // '' ) eq 'multiChassis';
+        next if defined $isl and $ifindex == $isl;
         my $name   = $interfaces->{$ifindex} // $ifindex;
         my $record = $groups->{$ifindex}
             ||= SNMP::Info::IEEE802dot3ad::_lag_new_record();
@@ -820,7 +836,6 @@ sub _lag_vendor_groups {
         $record->{sources}{mc}
             = 'ARUBAWIRED-VSX-MIB::arubaWiredVsxAggregatorType';
     }
-    my $isl = $cx->_vsx_isl_ifindex();
     return unless defined $isl;
     my $record = $groups->{$isl}
         ||= SNMP::Info::IEEE802dot3ad::_lag_new_record();
@@ -1349,11 +1364,13 @@ C<vsx> domain of C<mlag_domains()> is served:
 
 =item * A link aggregation that C<vsx_agg_type()> lists as C<multiChassis>
 gets C<mc>: C<kind> C<vsx>, C<group> the LAG number from its interface
-name (10 for C<lag10>, or the name when it is not C<lagN>), C<domain>
-C<vsx>, and C<state> undef, since no per-LAG state is served. A LAG
-that F<IEEE8023-LAG-MIB> does not list still gets a record.
+name (10 for C<lag10>, the name when it is not C<lagN>, or the
+C<ifIndex> when the LAG has no interface name), C<domain> C<vsx>, and
+C<state> undef, since no per-LAG state is served. A LAG that
+F<IEEE8023-LAG-MIB> does not list still gets a record.
 
-=item * The ISL that C<vsx_isl_port()> names gets C<peer_link>.
+=item * The ISL that C<vsx_isl_port()> names gets C<peer_link>, and never
+C<mc>, even when C<vsx_agg_type()> lists it as C<multiChassis>.
 
 =back
 
@@ -1378,7 +1395,8 @@ C<secondary>, or C<vsx_isl_port()> names an interface. Its fields:
 =item * C<status>: the ISL state, C<vsx_isl_state()>.
 
 =item * C<peer_link>: the ifIndex of the interface C<vsx_isl_port()>
-names. Absent when no interface has that name.
+names, ignoring control characters and surrounding spaces. Absent when
+no interface, or more than one, has that name.
 
 =back
 

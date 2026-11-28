@@ -1,5 +1,10 @@
 Version 3.985006
 
+  [ENHANCEMENTS]
+
+  * #707 ArubaCX: keep the VSX ISL out of multi-chassis LAGs, and match an
+    ISL name served with padding
+
 Version 3.985005 (2026-11-28)
 
   [ENHANCEMENTS]
