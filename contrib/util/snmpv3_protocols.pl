@@ -50,9 +50,22 @@ unless ( defined &SNMP::Info::snmpv3_protocols ) {
 }
 
 my $protocols = SNMP::Info->snmpv3_protocols();
-print "SNMP module: $SNMP::VERSION\n";
+print 'Net-SNMP: ',  net_snmp_version($SNMP::VERSION), "\n";
 print 'AuthProto: ', join( ', ', @{ $protocols->{auth} } ), "\n";
 print 'PrivProto: ', join( ', ', @{ $protocols->{priv} } ), "\n";
+
+# Net-SNMP's release tool sets the SNMP module's version to major +
+# minor/100 + patch/10000 + fourth/100000, so 5.9.5.2 is 5.09052
+sub net_snmp_version {
+    my $module = shift;
+    my $raw    = "(SNMP module $module)";
+    return $raw unless defined $module and $module =~ /^\d+\.\d{1,5}$/;
+
+    my ( $major, $digits ) = split /\./, sprintf( '%.5f', $module );
+    my @parts = ( $major, map { $_ + 0 } $digits =~ /^(\d\d)(\d\d)(\d)$/ );
+    pop @parts while @parts > 2 and $parts[-1] == 0;
+    return join( '.', @parts ) . " $raw";
+}
 
 __END__
 
