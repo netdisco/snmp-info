@@ -29,6 +29,11 @@
 
 use strict;
 use warnings;
+
+# Testing protocol names needs no MIB; without this net-snmp loads its
+# default MIBs at the first session and reports any it cannot find
+BEGIN { $ENV{MIBS} = '' }
+
 use Getopt::Long;
 use Pod::Usage;
 use SNMP::Info;
