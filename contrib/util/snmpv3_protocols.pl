@@ -37,6 +37,13 @@ my $help = 0;
 GetOptions( 'help|h' => \$help ) or pod2usage(2);
 pod2usage(1) if $help;
 
+unless ( defined &SNMP::Info::snmpv3_protocols ) {
+    die "This script needs SNMP::Info 3.985006 or later, but loaded "
+        . "SNMP::Info $SNMP::Info::VERSION from $INC{'SNMP/Info.pm'}. "
+        . "Upgrade SNMP::Info, or run the script from an SNMP::Info source "
+        . "tree with: perl -Ilib contrib/util/snmpv3_protocols.pl\n";
+}
+
 my $protocols = SNMP::Info->snmpv3_protocols();
 print "SNMP module: $SNMP::VERSION\n";
 print 'AuthProto: ', join( ', ', @{ $protocols->{auth} } ), "\n";
@@ -57,7 +64,10 @@ snmpv3_protocols.pl [-h]
 Prints the C<AuthProto> and C<PrivProto> names that the net-snmp library
 behind the installed SNMP module accepts, using
 C<SNMP::Info-E<gt>snmpv3_protocols()>. It contacts no device and sends no
-packet.
+packet. It needs SNMP::Info 3.985006 or later. To use a source tree, run
+it from the tree's top directory:
+
+ perl -Ilib contrib/util/snmpv3_protocols.pl
 
 See "SNMPv3 Protocols" in L<SNMP::Info> for what the names mean.
 
