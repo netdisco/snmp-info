@@ -1900,45 +1900,39 @@ sub update {
 =head2 SNMPv3 Protocols
 
 The authentication (C<AuthProto>) and privacy (C<PrivProto>) protocols an
-SNMPv3 session can use are set when net-snmp is built, not by SNMP::Info.
-Two installs of the same net-snmp release can accept different names, and
-the help text of the net-snmp command line tools does not reliably list
-what a build accepts.
+SNMPv3 session can use are set when Net-SNMP is built, not by SNMP::Info.
 
-net-snmp accepts these names, each only when its build includes the
-protocol: C<MD5>, C<SHA>, C<SHA-224>, C<SHA-256>, C<SHA-384> and
-C<SHA-512> for C<AuthProto>; C<DES>, C<AES> (AES-128), C<AES-192>,
-C<AES-256>, and the Cisco variants C<AES-192-C> and C<AES-256-C>, for
-C<PrivProto>. Some have other spellings, such as C<SHA1> or C<AES128>.
+Which names an install accepts depends on how its Net-SNMP was built, and
+Net-SNMP's documentation (snmpcmd(1), snmp.conf(5), and the SNMP module's
+own POD) does not list every name a build may accept. To see the names
+your install accepts, without contacting a device, run
+F<contrib/util/snmpv3_protocols.pl> or call C<snmpv3_protocols()>. They
+include Cisco's variants of AES-192 and AES-256 when the build supports
+them.
 
-net-snmp matches a name by its start and ignores case, so a name that is
-only the start of one is accepted as the first protocol it matches.
-C<SHA2> selects SHA-224, not SHA-256. Use the full name.
+Use the full name the script lists. Net-SNMP may accept a shortened name
+as a different protocol.
 
 When a session cannot be created because of a protocol or pass phrase,
 C<error()> names the option to change and the value passed, and lists the
-names the loaded net-snmp accepts. Pass phrases are never included. For
-net-snmp's own messages, set C<DebugSNMP> to 1; some, such as why a pass
+names the loaded Net-SNMP accepts. Pass phrases are never included. For
+Net-SNMP's own messages, set C<DebugSNMP> to 1; some, such as why a pass
 phrase was refused, are shown only then.
-
-To list the names an install accepts without contacting a device, run
-F<contrib/util/snmpv3_protocols.pl> or call C<snmpv3_protocols()>. These
-were checked against net-snmp 5.9.5.2; SNMP::Info does not require it.
 
 =over
 
 =item SNMP::Info->snmpv3_protocols()
 
 Returns a HASH reference with keys C<auth> and C<priv>, each an ARRAY
-reference of the names above that the loaded net-snmp accepts, in the
-order listed. It creates SNMPv3 sessions to test each name but sends no
-packet, since net-snmp contacts a device only on its first request.
+reference of the protocol names the loaded Net-SNMP accepts, one name per
+protocol. It creates SNMPv3 sessions to test each name but sends no
+packet, since Net-SNMP contacts a device only on its first request.
 Results are cached for the process.
 
  my $protocols = SNMP::Info->snmpv3_protocols();
  print join( ', ', @{ $protocols->{priv} } ), "\n";
 
-A name a future net-snmp adds is not listed.
+A name a future Net-SNMP adds is not listed.
 
 =back
 
