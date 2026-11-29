@@ -1788,7 +1788,8 @@ sub new {
 
     $new_obj->{walk_target} = _walk_target( \%args );
 
-    # Connects to device unless open session is provided.
+    # Creates a session unless one is provided. Net-SNMP contacts the
+    # device on its first request, not here.
     my @net_snmp_said;
     $sess = $new_obj->_new_session( \%sess_args, \@net_snmp_said )
         unless defined $sess;
