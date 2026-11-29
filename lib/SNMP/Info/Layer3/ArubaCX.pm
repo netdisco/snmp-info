@@ -924,6 +924,13 @@ that do not carry their configured native VLAN. A 0 does not mean
 VLAN 1. C<qb_i_vlan()> returns it as served; C<i_vlan()> leaves those
 ports out.
 
+=head2 VRFs and VXLAN
+
+This class adds no vendor source or hook to L<SNMP::Info::VRF> or
+L<SNMP::Info::L2Service>. VRF data comes only from the standard MIBs
+L<SNMP::Info::VRF> reads, and C<l2_service_bindings()> returns no VXLAN
+or EVPN bindings.
+
 =head2 Inherited Classes
 
 =over
