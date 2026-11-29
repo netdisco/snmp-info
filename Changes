@@ -6,6 +6,8 @@ Version 3.985006
     ISL name served with padding
   * #708 ArubaCX: document that the class reads no vendor VRF or VXLAN
     source
+  * #709 SNMPv3: say which option to change when a session cannot be
+    created, and list the protocols the installed Net-SNMP accepts (#515)
 
 Version 3.985005 (2026-11-28)
 
