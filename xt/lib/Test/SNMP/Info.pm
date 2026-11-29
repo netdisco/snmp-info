@@ -4090,4 +4090,184 @@ sub private_destroy : Tests(2) {
   is($test->{info}->DESTROY(), undef, 'DESTROY returns undef');
 }
 
+# SNMPv3 session errors (#515). Creating a v3 session sends no packet, so
+# these use real sessions against the loopback address.
+my %V3_GOOD = (
+  AutoSpecify => 0,
+  DestHost    => '127.0.0.1',
+  Version     => 3,
+  SecName     => 'probe',
+  SecLevel    => 'authPriv',
+  AuthProto   => 'DEFAULT',
+  AuthPass    => 'authSecret123',
+  PrivProto   => 'DEFAULT',
+  PrivPass    => 'privSecret456',
+);
+
+sub _v3_info {
+  my %args = @_;
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+  my $info = SNMP::Info->new(%V3_GOOD, %args);
+  return ($info, \@warnings);
+}
+
+sub snmpv3_protocols : Tests(5) {
+  my $test = shift;
+  my %candidates = (
+    auth => [qw/MD5 SHA SHA-224 SHA-256 SHA-384 SHA-512/],
+    priv => [qw/DES AES AES-192 AES-256 AES-192-C AES-256-C/],
+  );
+  my $protocols = SNMP::Info->snmpv3_protocols();
+  cmp_deeply([sort keys %$protocols], [qw/auth priv/],
+    'snmpv3_protocols__loaded_library__returns_auth_and_priv');
+  ok((grep { $_ eq 'SHA' } @{$protocols->{auth}}),
+    'snmpv3_protocols__loaded_library__auth_includes_SHA');
+  my @unknown = grep {
+    my $kind = $_;
+    grep { my $n = $_; !grep { $_ eq $n } @{$candidates{$kind}} }
+      @{$protocols->{$kind}}
+  } qw/auth priv/;
+  is(scalar @unknown, 0,
+    'snmpv3_protocols__loaded_library__lists_only_primary_names');
+  cmp_deeply(SNMP::Info::snmpv3_protocols(), $protocols,
+    'snmpv3_protocols__called_as_function__same_result');
+  push @{$protocols->{auth}}, 'CHANGED';
+  ok(!(grep { $_ eq 'CHANGED' } @{SNMP::Info->snmpv3_protocols()->{auth}}),
+    'snmpv3_protocols__caller_changes_result__cache_unchanged');
+}
+
+sub new__unsupported_auth_proto__error_quotes_value_and_lists_accepted_names :
+  Tests(1) {
+  my ($info) = _v3_info(AuthProto => 'SHA-5x');
+  my $names = join ', ', @{SNMP::Info->snmpv3_protocols()->{auth}};
+  is($info->error(),
+        q{SNMP::Info::new() could not create the SNMPv3 session: }
+      . q{AuthProto 'SHA-5x' is not supported by the net-snmp library the }
+      . q{SNMP module uses. Names this net-snmp accepts include: }
+      . "$names.",
+    'new__unsupported_auth_proto__error_quotes_value_and_lists_accepted_names'
+  );
+}
+
+sub new__unsupported_priv_proto__error_quotes_value_and_lists_accepted_names :
+  Tests(1) {
+  my ($info) = _v3_info(PrivProto => 'AES-265');
+  my $names = join ', ', @{SNMP::Info->snmpv3_protocols()->{priv}};
+  is($info->error(),
+        q{SNMP::Info::new() could not create the SNMPv3 session: }
+      . q{PrivProto 'AES-265' is not supported by the net-snmp library the }
+      . q{SNMP module uses. Names this net-snmp accepts include: }
+      . "$names.",
+    'new__unsupported_priv_proto__error_quotes_value_and_lists_accepted_names'
+  );
+}
+
+sub new__short_auth_pass__error_names_auth_pass_and_debug_snmp : Tests(1) {
+  my ($info) = _v3_info(AuthProto => 'SHA', AuthPass => 'short');
+  is($info->error(),
+        q{SNMP::Info::new() could not create the SNMPv3 session: AuthPass }
+      . q{could not be turned into a key for AuthProto 'SHA'. Check }
+      . q{AuthPass, and set DebugSNMP to 1 to see net-snmp's reason.},
+    'new__short_auth_pass__error_names_auth_pass_and_debug_snmp');
+}
+
+sub new__short_priv_pass__error_names_priv_pass_and_debug_snmp : Tests(1) {
+  my ($info) = _v3_info(PrivPass => 'short');
+  is($info->error(),
+        q{SNMP::Info::new() could not create the SNMPv3 session: PrivPass }
+      . q{could not be turned into a key for the default PrivProto. Check }
+      . q{PrivPass, and set DebugSNMP to 1 to see net-snmp's reason.},
+    'new__short_priv_pass__error_names_priv_pass_and_debug_snmp');
+}
+
+sub new__any_failure__error_never_contains_pass_phrases : Tests(4) {
+  my @cases = (
+    [AuthProto => 'SHA-5x'],
+    [PrivProto => 'AES-265'],
+    [AuthPass  => 'shrt1'],
+    [PrivPass  => 'shrt2'],
+  );
+  foreach my $case (@cases) {
+    my ($info) = _v3_info(@$case);
+    my $error = $info->error() // '';
+    ok($error !~ /authSecret123|privSecret456|shrt1|shrt2/,
+      "new__any_failure__error_never_contains_pass_phrases ($case->[0])");
+  }
+}
+
+sub new__valid_v3_protocols__no_error_and_no_warnings : Tests(2) {
+  my ($info, $warnings) = _v3_info();
+  is($info->error(), undef,
+    'new__valid_v3_protocols__no_error');
+  is(scalar @$warnings, 0,
+    'new__valid_v3_protocols__no_warnings');
+}
+
+sub new__debug_snmp_on__net_snmp_warnings_still_printed : Tests(1) {
+  my ($info, $warnings) = _v3_info(AuthProto => 'SHA-5x', DebugSNMP => 1);
+  $SNMP::debugging = 0;
+  ok((grep {/Unsupported authentication protocol\(SHA-5x\)/} @$warnings),
+    'new__debug_snmp_on__net_snmp_warnings_still_printed');
+}
+
+sub new__debug_snmp_off__net_snmp_warnings_not_printed : Tests(1) {
+  $SNMP::debugging = 0;
+  my ($info, $warnings) = _v3_info(AuthProto => 'SHA-5x');
+  is(scalar @$warnings, 0,
+    'new__debug_snmp_off__net_snmp_warnings_not_printed');
+}
+
+sub new__after_session_attempt__snmp_verbose_and_debugging_restored :
+  Tests(4) {
+  $SNMP::debugging = 0;
+  _v3_info(AuthProto => 'SHA-5x');
+  is($SNMP::verbose,   0, 'new__debug_snmp_off__snmp_verbose_restored');
+  is($SNMP::debugging, 0, 'new__debug_snmp_off__snmp_debugging_restored');
+  $SNMP::debugging = 2;
+  {
+    local $SIG{__WARN__} = sub { };
+    SNMP::Info->new(%V3_GOOD, AuthProto => 'SHA-5x');
+  }
+  is($SNMP::verbose,   2, 'new__debug_snmp_2__snmp_verbose_restored');
+  is($SNMP::debugging, 2, 'new__debug_snmp_2__snmp_debugging_restored');
+  $SNMP::debugging = 0;
+}
+
+sub update__unsupported_auth_proto__error_quotes_value : Tests(2) {
+  my ($info) = _v3_info();
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+  ok(!$info->update(AuthProto => 'SHA-5x'),
+    'update__unsupported_auth_proto__returns_false');
+  my $expected = 'SNMP::Info::update() could not create the SNMPv3 '
+    . q{session: AuthProto 'SHA-5x' is not supported};
+  like($info->error(), qr/^\Q$expected\E/,
+    'update__unsupported_auth_proto__error_quotes_value');
+}
+
+sub session_error__unrecognized_message__keeps_fallback_and_appends_reason :
+  Tests(2) {
+  my @said = (
+    q{error:snmp_new_v3_session:Couldn't open SNMP session},
+    "unable to create session at /usr/lib/perl5/SNMP.pm line 621.\n",
+  );
+  is(
+    SNMP::Info::_session_error(
+      'new', 'Net-SNMP session creation failed completely.', {}, \@said
+    ),
+    q{SNMP::Info::new() Net-SNMP session creation failed completely. }
+      . q{net-snmp reported: error:snmp_new_v3_session:Couldn't open SNMP }
+      . q{session},
+    'session_error__unrecognized_message__keeps_fallback_and_appends_reason'
+  );
+  is(
+    SNMP::Info::_session_error(
+      'update', 'Failed to Create new Session.', {}, []
+    ),
+    'SNMP::Info::update() Failed to Create new Session.',
+    'session_error__no_message__keeps_fallback_only'
+  );
+}
+
 1;
