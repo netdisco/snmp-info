@@ -72,9 +72,9 @@ list any missing functionality (such as neighbor discovery tables).
                             # Version   => 3
                             # SecLevel  => 'authPriv', # authPriv|authNoPriv|noAuthNoPriv
                             # SecName   => 'myuser',
-                            # AuthProto => 'MD5',      # MD5|SHA|SHA512|SHA384|SHA256|SHA224
+                            # AuthProto => 'SHA-256',  # see "SNMPv3 Protocols"
                             # AuthPass  => 'authp4ss',
-                            # PrivProto => 'DES',      # DES|AES|AES128|AES192|AES256
+                            # PrivProto => 'AES',      # see "SNMPv3 Protocols"
                             # PrivPass  => 'pr1vp4ss',
 
                             # Rarer options - see https://metacpan.org/pod/SNMP for full list
@@ -173,7 +173,8 @@ The Perl module C<SNMP> is found inside the net-snmp distribution.  Go to the
 F<perl/> directory of the distribution to install it, or run
 C<./configure --with-perl-modules> from the top directory of the net-snmp
 distribution. The net-snmp version and configuration will also determine
-which authentication and privacy protocols are available when using snmpv3.
+which authentication and privacy protocols are available when using snmpv3;
+see L</"SNMPv3 Protocols">.
 
 Net-SNMP can be found at L<http://net-snmp.sourceforge.net>.
 
@@ -1788,14 +1789,18 @@ sub new {
     $new_obj->{walk_target} = _walk_target( \%args );
 
     # Connects to device unless open session is provided.
-    $sess = SNMP::Session->new(
-        'UseEnums' => 1,
-        %sess_args, 'RetryNoSuch' => $new_obj->{nosuch}
-    ) unless defined $sess;
+    my @net_snmp_said;
+    $sess = $new_obj->_new_session( \%sess_args, \@net_snmp_said )
+        unless defined $sess;
 
     # No session object created
     unless ( defined $sess ) {
-        $new_obj->error_throw("SNMP::Info::new() Net-SNMP session creation failed completely.");
+        $new_obj->error_throw(
+            _session_error(
+                'new',       'Net-SNMP session creation failed completely.',
+                \%sess_args, \@net_snmp_said
+            )
+        );
         return $new_obj;
     }
 
@@ -1862,13 +1867,15 @@ sub update {
     delete $sess_args{BigInt};
     delete $sess_args{MibDirs};
 
-    my $sess = SNMP::Session->new(
-        'UseEnums' => 1,
-        %sess_args, 'RetryNoSuch' => $obj->{nosuch}
-    );
+    my @net_snmp_said;
+    my $sess = $obj->_new_session( \%sess_args, \@net_snmp_said );
     unless ( defined $sess ) {
         $obj->error_throw(
-            "SNMP::Info::update() Failed to Create new Session. ");
+            _session_error(
+                'update',    'Failed to Create new Session.',
+                \%sess_args, \@net_snmp_said
+            )
+        );
         return;
     }
 
@@ -1889,6 +1896,156 @@ sub update {
 }
 
 =back
+
+=head2 SNMPv3 Protocols
+
+The authentication (C<AuthProto>) and privacy (C<PrivProto>) protocols an
+SNMPv3 session can use are set when net-snmp is built, not by SNMP::Info.
+Two installs of the same net-snmp release can accept different names, and
+the help text of the net-snmp command line tools does not reliably list
+what a build accepts.
+
+net-snmp accepts these names, each only when its build includes the
+protocol: C<MD5>, C<SHA>, C<SHA-224>, C<SHA-256>, C<SHA-384> and
+C<SHA-512> for C<AuthProto>; C<DES>, C<AES> (AES-128), C<AES-192>,
+C<AES-256>, and the Cisco variants C<AES-192-C> and C<AES-256-C>, for
+C<PrivProto>. Some have other spellings, such as C<SHA1> or C<AES128>.
+
+net-snmp matches a name by its start and ignores case, so a name that is
+only the start of one is accepted as the first protocol it matches.
+C<SHA2> selects SHA-224, not SHA-256. Use the full name.
+
+When a session cannot be created because of a protocol or pass phrase,
+C<error()> names the option to change and the value passed, and lists the
+names the loaded net-snmp accepts. Pass phrases are never included. For
+net-snmp's own messages, set C<DebugSNMP> to 1; some, such as why a pass
+phrase was refused, are shown only then.
+
+To list the names an install accepts without contacting a device, run
+F<contrib/util/snmpv3_protocols.pl> or call C<snmpv3_protocols()>. These
+were checked against net-snmp 5.9.5.2; SNMP::Info does not require it.
+
+=over
+
+=item SNMP::Info->snmpv3_protocols()
+
+Returns a HASH reference with keys C<auth> and C<priv>, each an ARRAY
+reference of the names above that the loaded net-snmp accepts, in the
+order listed. It creates SNMPv3 sessions to test each name but sends no
+packet, since net-snmp contacts a device only on its first request.
+Results are cached for the process.
+
+ my $protocols = SNMP::Info->snmpv3_protocols();
+ print join( ', ', @{ $protocols->{priv} } ), "\n";
+
+A name a future net-snmp adds is not listed.
+
+=back
+
+=cut
+
+# net-snmp's first spelling of each protocol (snmplib/snmpusm.c, the
+# usm_auth_type and usm_priv_type tables), tested against the loaded library
+my %SNMPV3_NAMES = (
+    auth => [qw/MD5 SHA SHA-224 SHA-256 SHA-384 SHA-512/],
+    priv => [qw/DES AES AES-192 AES-256 AES-192-C AES-256-C/],
+);
+my %snmpv3_accepted;
+
+sub snmpv3_protocols {
+    my %protocols;
+    foreach my $kind (qw/auth priv/) {
+        $snmpv3_accepted{$kind}
+            ||= [ grep { _snmpv3_accepts( $kind, $_ ) }
+                @{ $SNMPV3_NAMES{$kind} } ];
+        $protocols{$kind} = [ @{ $snmpv3_accepted{$kind} } ];
+    }
+    return \%protocols;
+}
+
+sub _snmpv3_accepts {
+    my ( $kind, $name ) = @_;
+    my %proto = ( AuthProto => 'DEFAULT', PrivProto => 'DEFAULT' );
+    $proto{ $kind eq 'auth' ? 'AuthProto' : 'PrivProto' } = $name;
+
+    local $SNMP::verbose = 0;
+    local $SIG{__WARN__} = sub { };
+    my $sess = SNMP::Session->new(
+        Version  => 3,
+        DestHost => 'udp:127.0.0.1:161',
+        SecName  => 'snmp-info-check',
+        SecLevel => 'authPriv',
+        AuthPass => 'snmp-info-check',
+        PrivPass => 'snmp-info-check',
+        %proto,
+    );
+    return defined $sess ? 1 : 0;
+}
+
+# net-snmp gives its reason for a failed session only as a warning, and only
+# while $SNMP::verbose is set. Collect it for error(), and pass it on as
+# before when the caller already asked for it (DebugSNMP)
+sub _new_session {
+    my ( $self, $sess_args, $said ) = @_;
+    my $was_verbose = $SNMP::verbose;
+    my $previous    = $SIG{__WARN__};
+
+    local $SNMP::verbose = $SNMP::verbose || 1;
+    local $SIG{__WARN__} = sub {
+        push @$said, $_[0];
+        return unless $was_verbose;
+        return $previous->(@_) if ref $previous eq 'CODE';
+        return                 if defined $previous and $previous eq 'IGNORE';
+        warn @_;
+    };
+    return SNMP::Session->new(
+        'UseEnums' => 1,
+        %$sess_args, 'RetryNoSuch' => $self->{nosuch}
+    );
+}
+
+# Matches the start of the SNMP module's own messages (perl/SNMP/SNMP.xs);
+# a message it does not recognize keeps the caller's fallback text
+sub _session_error {
+    my ( $method, $fallback, $sess_args, $said ) = @_;
+    my $said_text = join '', @$said;
+    my $start = "SNMP::Info::$method() could not create the SNMPv3 session: ";
+
+    if ( $said_text =~ /Unsupported (authentication|privacy) protocol/ ) {
+        my ( $kind, $option )
+            = $1 eq 'authentication'
+            ? qw/auth AuthProto/
+            : qw/priv PrivProto/;
+        my $names = join ', ', @{ snmpv3_protocols()->{$kind} };
+        my $value = $sess_args->{$option} // '';
+        return
+              $start
+            . "$option '$value' is not supported by the net-snmp library "
+            . "the SNMP module uses. Names this net-snmp accepts include: "
+            . "$names.";
+    }
+    if ( $said_text =~ /Error generating Ku from (authentication|privacy)/ ) {
+        my ( $pass, $option )
+            = $1 eq 'authentication'
+            ? qw/AuthPass AuthProto/
+            : qw/PrivPass PrivProto/;
+        my $value = $sess_args->{$option} // 'DEFAULT';
+        my $proto
+            = $value eq 'DEFAULT'
+            ? "the default $option"
+            : "$option '$value'";
+        return
+              $start
+            . "$pass could not be turned into a key for $proto. Check "
+            . "$pass, and set DebugSNMP to 1 to see net-snmp's reason.";
+    }
+    my ($reason) = grep { !/unable to create session/ } @$said;
+    my $error = "SNMP::Info::$method() $fallback";
+    return $error unless defined $reason;
+    $reason =~ s/ at \S+ line \d+\.?\n?\z//;
+    $reason =~ s/\s+\z//;
+    return "$error net-snmp reported: $reason";
+}
 
 =head2 Data is Cached
 
