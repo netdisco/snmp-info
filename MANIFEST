@@ -205,10 +205,16 @@ xt/00_local_pod-coverage.t
 xt/00_local_pod.t
 xt/00_local_prereq.t
 xt/00_local_versionsync.t
+xt/21_run-1.t
+xt/21_run-2.t
+xt/21_run-3.t
+xt/21_run-4.t
+xt/21_run-shards.t
 xt/21_run.t
 xt/fixtures/aruba-instant-8.10.json
 xt/fixtures/aruba-instant-8.4-radios.json
 xt/lib/My/Test/Class.pm
+xt/lib/My/Test/Run.pm
 xt/lib/Test/SNMP/Info.pm
 xt/lib/Test/SNMP/Info/AdslLine.pm
 xt/lib/Test/SNMP/Info/Aggregate.pm

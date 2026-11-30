@@ -108,7 +108,8 @@ prove -Ilib -Ixt/lib xt/21_run.t :: Test::SNMP::Info::Layer3::Vendor
 | Test | Fails when |
 |---|---|
 | `t/00_load.t` | a module does not compile |
-| `xt/21_run.t` | a device test class fails, including `method_coverage` |
+| `xt/21_run-N.t` | a device test class fails, including `method_coverage` |
+| `xt/21_run-shards.t` | a test class is in no shard, or in two |
 | `xt/00_local_docininfo.t` | a class is missing from the SUBCLASSES POD in `Info.pm` |
 | `xt/00_local_pod-coverage.t` | a public method has no POD |
 | `xt/00_local_pod.t` | POD is malformed |
