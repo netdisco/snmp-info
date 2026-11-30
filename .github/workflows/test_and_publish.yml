@@ -66,8 +66,9 @@ jobs:
     - name: Run Tests
       id: build_and_run_tests
       run: |
+        echo "runner cores: $(nproc)"
         sudo -u netdisco /home/netdisco/bin/localenv perl ./Build.PL
-        sudo -u netdisco /home/netdisco/bin/localenv ./Build test --test_files t/ --test_files xt/
+        sudo -u netdisco /home/netdisco/bin/localenv env HARNESS_OPTIONS=j$(nproc) ./Build test --test_files t/ --test_files xt/
       continue-on-error: true
 
     - name: IRC test failure notification
