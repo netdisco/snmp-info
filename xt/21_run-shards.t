@@ -73,6 +73,31 @@ subtest 'test_classes__real_tree__every_class_in_exactly_one_shard' => sub {
         0, 'no helper module is collected as a test class' );
 };
 
+subtest 'shard_files__as_wired__each_runs_its_own_shard_of_the_same_count' =>
+    sub {
+    my @files = sort glob 'xt/21_run-[0-9]*.t';
+    my ( @numbers, %counts );
+    for my $file (@files) {
+        open my $fh, '<', $file or die "cannot read $file: $!\n";
+        my ($call) = grep {/shard_classes\(/} <$fh>;
+        my ( $number, $count )
+            = ( $call // '' ) =~ /shard_classes\(\s*(\d+)\s*,\s*(\d+)/;
+        ok( defined $number, "$file calls shard_classes(N, M, ...)" );
+        push @numbers, $number // 0;
+        $counts{ $count // 0 } = 1;
+    }
+    is_deeply(
+        [ keys %counts ],
+        [ scalar @files ],
+        'every shard file splits into as many shards as there are files'
+    );
+    is_deeply(
+        [ sort { $a <=> $b } @numbers ],
+        [ 1 .. @files ],
+        'the shard files run shards 1 to N, each once'
+    );
+    };
+
 subtest 'run_t__no_arguments__skips' => sub {
     my $out = `$^X xt/21_run.t`;
     like(
