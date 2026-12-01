@@ -718,8 +718,8 @@ VRF.  Its C<contexts> in C<vrf_instances()> is then empty.
 
 Over SNMPv2c, NX-OS answers C<community@context> once the device has
 C<snmp-server context E<lt>contextE<gt> vrf E<lt>vrfE<gt>>; without that
-line the suffix times out and the VRF is not listed.  This was measured on
-NX-OS 10.6(2) only where the context is named like its VRF.  A site's
+line the suffix times out and the VRF is not listed.  Measured on NX-OS
+10.6(2), including a context named unlike its VRF.  A site's
 community map (C<snmp-server mib community-map>) also reaches a VRF: a
 session on such a community reads as the context its own
 C<snmpCommunityTable> row names (see C<vrf_comm_name()>), and the readers
