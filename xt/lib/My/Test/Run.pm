@@ -18,10 +18,11 @@ our @BAD_MODULES = qw();
 
 sub sort_classes {
     my @classes = @_;
-    return sort {
+    my @sorted  = sort {
         ( scalar split m/::/, $a ) <=> ( scalar split m/::/, $b )
             or $a cmp $b
     } @classes;
+    return @sorted;
 }
 
 sub test_classes {
@@ -74,7 +75,7 @@ END_CODE_PREAMBLE
     Test::More::subtest '$module' => sub { $module->runtests() };
 END_CODE
 
-        system( qw{perl -Ilib -Ixt/lib},
+        system( $^X, qw{-Ilib -Ixt/lib},
             "-M$module", '-e', $preamble . $code );
         ++$count;
     }
