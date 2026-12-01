@@ -117,7 +117,7 @@ sub snmp_context : Tests(3) {
     {kind => 'vlan', id => 10, v2c => '%s@10', v3 => 'vlan-10'},
     'VLAN context: community suffix or SNMPv3');
   cmp_deeply($info->snmp_context('mst', 1),
-    {kind => 'mst', id => 1, v2c => undef, v3 => 'mst-1'},
+    {kind => 'mst', id => 1, v2c => '%s@mst-1', v3 => 'mst-1'},
     'MST context where the agent lists it');
 
   $info->clear_cache();
@@ -601,7 +601,7 @@ sub vrf_subnets__green_context__ipv6_only : Tests(2) {
   is($subnets->{(keys %$subnets)[0]}{family}, 'ipv6', 'Family ipv6');
 }
 
-sub snmp_context__vlan_and_mst__vlan_by_suffix_mst_v3_only : Tests(3) {
+sub snmp_context__vlan_and_mst__by_community_suffix : Tests(3) {
   my $test = shift;
   my $info = $test->{info};
 
@@ -610,7 +610,7 @@ sub snmp_context__vlan_and_mst__vlan_by_suffix_mst_v3_only : Tests(3) {
   cmp_deeply($info->snmp_context('vlan', 10),
     {kind => 'vlan', id => 10, v2c => '%s@10', v3 => 'vlan-10'}, 'vlan');
   cmp_deeply($info->snmp_context('mst', 1),
-    {kind => 'mst', id => 1, v2c => undef, v3 => 'mst-1'}, 'mst');
+    {kind => 'mst', id => 1, v2c => '%s@mst-1', v3 => 'mst-1'}, 'mst');
   is($info->snmp_context('mst', 2), undef, 'unlisted mst');
 }
 
@@ -645,7 +645,7 @@ sub stp_trees : Tests(7) {
   $trees = $info->stp_trees();
   cmp_deeply(
     [@{$trees->{'cist.0'}}{qw/contexts ports_complete/}],
-    [[{kind => 'mst', id => 0, v2c => undef, v3 => 'mst-0'}], 0],
+    [[{kind => 'mst', id => 0, v2c => '%s@mst-0', v3 => 'mst-0'}], 0],
     'CIST read in mst-0; whether it maps ports to ifIndex is unmeasured');
   cmp_deeply([map { $_->{v3} } @{$trees->{'msti.1'}{contexts}}],
     [qw/mst-1 vlan-10/], 'MSTI 1: its own context first, then VLAN 10');

@@ -271,8 +271,8 @@ sub _context_kinds {
 }
 
 # NX-OS refuses to create a community with an @ or map one to a VLAN
-# context, yet answers community@N for VLAN N (live NX-OS 10.6(2)). MST
-# contexts are unmeasured over SNMPv2c, so SNMPv3 only.
+# context, yet answers community@N for VLAN N and community@mst-N for MST
+# instance N (live NX-OS 10.6(2)). A bare community@N is never an instance.
 # An MST context exists only under MST, so it is offered only where
 # cContextMappingTable lists it (index: the length-prefixed context name).
 sub _snmp_context {
@@ -288,7 +288,7 @@ sub _snmp_context {
 	my $mapped = $nexus->vrf_name() || {};
 	my $index  = join( '.', length $name, map {ord} split //, $name );
 	return unless exists $mapped->{$index};
-	return { kind => 'mst', id => $id, v2c => undef, v3 => $name };
+	return { kind => 'mst', id => $id, v2c => "%s\@$name", v3 => $name };
 }
 
 # Each distinct non-empty VRF name cContextMappingTable maps. An empty
@@ -670,9 +670,10 @@ C<dot1dTpFdbTable> (measured on NX-OS 10.6(2)).
 
 =item C<mst>
 
-The context C<mst-N> for MST instance N, SNMPv3 only (C<v2c> undef: not
-measured over SNMPv2c), and only where
-C<cContextMappingTable> lists it, which it does only under MST.
+The context C<mst-N> for MST instance N, and over SNMPv2c the community
+suffix C<%s@mst-N>, only where C<cContextMappingTable> lists it, which it
+does only under MST.  A bare C<community@N> reaches VLAN N, never an
+instance (measured on NX-OS 10.6(2)).
 C<mst-0> serves the CIST's C<dot1dStpPortTable>, which the default
 context does not.  C<cist.0> still has C<ports_complete> 0
 (L<SNMP::Info::CiscoStpExtensions/"Spanning Tree Trees">).
