@@ -88,6 +88,8 @@ $VERSION = '3.985005';
     'rc_speed_admin'  => 'rcPortAdminSpeed',
     'rc_auto'         => 'rcPortAutoNegotiate',
     'rc_alias'        => 'rcPortName',
+    'rc_i_bpduguard'  => 'rcPortBpduGuardAdminEnabled',
+    'rc_i_bpdufilter' => 'rcPortBpduFilteringOperEnabled',
 
     # From RAPID-CITY::rcVlanPortTable
     'rc_i_vlan_if'   => 'rcVlanPortIndex',
@@ -1048,11 +1050,14 @@ sub mst_vlan2instance {
     return $rapidcity->rcVlanStgId($partial);
 }
 
+# VOSS serves only the guard column; ERS and older releases serve only the
+# obsolete filtering column.
 sub i_bpduguard_enabled {
-    my $rapidcity    = shift;
-    my $partial = shift;
+    my $rapidcity = shift;
+    my $partial   = shift;
 
-    return $rapidcity->rcPortBpduFilteringOperEnabled();
+    return $rapidcity->rc_i_bpduguard($partial)
+        || $rapidcity->rc_i_bpdufilter($partial);
 }
 
 sub i_edgeport_admin {
@@ -1678,7 +1683,8 @@ form of a hash reference with key = VLAN id, value = STG instance
 Returns true or false depending on whether C<BpduGuard> is enabled on a given
 port.  Format is a hash reference with key = C<ifIndex>, value = [true|false]
 
-(C<rcPortBpduFilteringOperEnabled>)
+(C<rcPortBpduGuardAdminEnabled>, or the obsolete
+C<rcPortBpduFilteringOperEnabled> when that has no rows)
 
 =item $rapidcity->i_edgeport_admin()
 
@@ -1791,6 +1797,14 @@ reported in C<mlag_domains()> only and no record has C<peer_link>.
 =item $rapidcity->rc_alias()
 
 (C<rcPortName>)
+
+=item $rapidcity->rc_i_bpduguard()
+
+(C<rcPortBpduGuardAdminEnabled>)
+
+=item $rapidcity->rc_i_bpdufilter()
+
+(C<rcPortBpduFilteringOperEnabled>)
 
 =back
 
