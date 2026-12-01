@@ -270,14 +270,16 @@ sub _context_kinds {
 	return;
 }
 
-# NX-OS refuses a community map for VLAN and MST contexts: SNMPv3 only.
+# NX-OS refuses to create a community with an @ or map one to a VLAN
+# context, yet answers community@N for VLAN N (live NX-OS 10.6(2)). MST
+# contexts are unmeasured over SNMPv2c, so SNMPv3 only.
 # An MST context exists only under MST, so it is offered only where
 # cContextMappingTable lists it (index: the length-prefixed context name).
 sub _snmp_context {
 	my ( $nexus, $kind, $id ) = @_;
 
 	return unless defined $kind and defined $id;
-	return { kind => 'vlan', id => $id, v2c => undef, v3 => "vlan-$id" }
+	return { kind => 'vlan', id => $id, v2c => "%s\@$id", v3 => "vlan-$id" }
 		if $kind eq 'vlan';
 	return $nexus->_vrf_snmp_context($id) if $kind eq 'vrf';
 	return unless $kind eq 'mst';
@@ -337,11 +339,13 @@ sub _vrf_snmp_context {
 	}
 	return if !%contexts and $of_other_vrf{$name};
 	my ($context) = exists $contexts{$name} ? $name : sort keys %contexts;
+	$context = $name unless defined $context;
+	( my $suffix = $context ) =~ s/%/%%/g;
 	return {
 		kind => 'vrf',
 		id   => $name,
-		v2c  => undef,
-		v3   => defined $context ? $context : $name,
+		v2c  => "%s\@$suffix",
+		v3   => $context,
 	};
 }
 
@@ -653,18 +657,21 @@ C<stp>, and C<['vlan']> for C<fdb>, and C<['vrf']> for C<vrf>.
 
 =item $nexus->snmp_context($kind, $id)
 
-See C<snmp_context()> in L<SNMP::Info>.  NX-OS serves VLAN and MST
-contexts over SNMPv3 only, so C<v2c> is undef for both kinds:
+See C<snmp_context()> in L<SNMP::Info>.
 
 =over
 
 =item C<vlan>
 
-The context C<vlan-N> for VLAN N.
+The context C<vlan-N> for VLAN N, and over SNMPv2c the community suffix
+C<%s@N>.  NX-OS refuses to create a community containing C<@>, or to map
+one to a VLAN context, but answers C<community@N> with VLAN N's
+C<dot1dTpFdbTable> (measured on NX-OS 10.6(2)).
 
 =item C<mst>
 
-The context C<mst-N> for MST instance N, only where
+The context C<mst-N> for MST instance N, SNMPv3 only (C<v2c> undef: not
+measured over SNMPv2c), and only where
 C<cContextMappingTable> lists it, which it does only under MST.
 C<mst-0> serves the CIST's C<dot1dStpPortTable>, which the default
 context does not.  C<cist.0> still has C<ports_complete> 0
@@ -673,8 +680,8 @@ context does not.  C<cist.0> still has C<ports_complete> 0
 =back
 
 For C<vrf>, C<$id> is a name from C<vrf_instances()> and the answer is
-C<{ kind =E<gt> 'vrf', id =E<gt> $name, v2c =E<gt> undef,
-v3 =E<gt> $context }>.  C<$context> is a context C<cContextMappingTable>
+C<{ kind =E<gt> 'vrf', id =E<gt> $name, v2c =E<gt> '%s@'.$context,
+v3 =E<gt> $context }>, with any C<%> in C<$context> doubled in C<v2c>.  C<$context> is a context C<cContextMappingTable>
 maps to the VRF, chosen in this order:
 
 =over
@@ -708,13 +715,14 @@ VRF.  Its C<contexts> in C<vrf_instances()> is then empty.
 
 =back
 
-C<v2c> is undef: NX-OS reaches a VRF over SNMPv2c only through a site's
-community map (C<snmp-server mib community-map>), whose community the
-class cannot derive.  A session on such a community reads as the context
-its own C<snmpCommunityTable> row names (see C<vrf_comm_name()>).  The
-readers accept it where that is the context C<snmp_context('vrf', $name)>
-gives.  Where the row is not served, the session reads as the default
-context; read VRF contexts over SNMPv3.
+Over SNMPv2c, NX-OS answers C<community@context> once the device has
+C<snmp-server context E<lt>contextE<gt> vrf E<lt>vrfE<gt>>; without that
+line the suffix times out and the VRF is not listed.  This was measured on
+NX-OS 10.6(2) only where the context is named like its VRF.  A site's
+community map (C<snmp-server mib community-map>) also reaches a VRF: a
+session on such a community reads as the context its own
+C<snmpCommunityTable> row names (see C<vrf_comm_name()>), and the readers
+accept it where that is the context C<snmp_context('vrf', $name)> gives.
 
 VRF reads use context mode (see L<SNMP::Info::VRF/"Reading Instances">).
 Each VRF context serves only that VRF's address rows, but C<ifTable> is
