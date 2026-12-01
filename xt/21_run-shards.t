@@ -100,6 +100,7 @@ subtest 'shard_files__as_wired__each_runs_its_own_shard_of_the_same_count' =>
 
 subtest 'run_t__no_arguments__skips' => sub {
     my $out = `$^X xt/21_run.t`;
+    is( $? >> 8, 0, 'the one-class entry point exits 0 when it skips' );
     like(
         $out,
         qr/^1\.\.0 # SKIP run by xt\/21_run-N\.t/m,
