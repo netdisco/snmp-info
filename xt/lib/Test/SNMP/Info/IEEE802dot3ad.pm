@@ -399,14 +399,16 @@ sub _defined_in {
 sub _info_packages {
   my @packages;
   find(
-    sub {
-      return unless /\.pm$/;
-      my $path = $File::Find::name;
-      $path =~ s{^.*?lib/}{};
-      require $path;
-      $path =~ s{\.pm$}{};
-      $path =~ s{/}{::}g;
-      push @packages, $path;
+    { no_chdir => 1,
+      wanted   => sub {
+        return unless /\.pm$/;
+        my $path = $File::Find::name;
+        $path =~ s{^.*?lib/}{};
+        require $path;
+        $path =~ s{\.pm$}{};
+        $path =~ s{/}{::}g;
+        push @packages, $path;
+      },
     },
     'lib/SNMP/Info'
   );
