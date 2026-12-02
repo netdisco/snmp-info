@@ -1,5 +1,10 @@
 Version 3.985007
 
+  [ENHANCEMENTS]
+
+  * #715 ArubaCX: translate 18 CX 6000/6100 product codes to readable model
+    names, including R8N89B (#714)
+
 Version 3.985006 (2026-12-02)
 
   [ENHANCEMENTS]
