@@ -85,7 +85,7 @@ sub mac : Tests(4) {
         q(mac__bridge_address_missing__returns_first_interface_mac) );
 }
 
-sub model : Tests(7) {
+sub model : Tests(43) {
     my $test       = shift;
     my $info       = $test->{info};
     my $models     = { 1 => 'JL719C', 12001 => 'JL719C', 13001 => 'JL601A' };
@@ -102,6 +102,36 @@ sub model : Tests(7) {
         '8360-48Y6C v2',
         'Reported root product code translated'
     );
+    my %access_models = (
+        'JL675A' => '6100 48G Class4 PoE 4SFP+ 370W',
+        'JL676A' => '6100 48G 4SFP+',
+        'JL677A' => '6100 24G Class4 PoE 4SFP+ 370W',
+        'JL678A' => '6100 24G 4SFP+',
+        'JL679A' => '6100 12G Class4 PoE 2G/2SFP+ 139W',
+        'R8N85A' => '6000 48G Class4 PoE 4SFP 370W',
+        'R8N85B' => '6000 48G Class4 PoE 4SFP 370W',
+        'R8N86A' => '6000 48G 4SFP',
+        'R8N86B' => '6000 48G 4SFP',
+        'R8N87A' => '6000 24G Class4 PoE 4SFP 370W',
+        'R8N87B' => '6000 24G Class4 PoE 4SFP 370W',
+        'R8N88A' => '6000 24G 4SFP',
+        'R8N88B' => '6000 24G 4SFP',
+        'R8N89A' => '6000 12G Class4 PoE 2G/2SFP 139W',
+        'R8N89B' => '6000 12G Class4 PoE 2G/2SFP 139W',
+        'R9Y03A' => '6000 48G Class4 PoE 4SFP 740W',
+        'R9Y03B' => '6000 48G Class4 PoE 4SFP 740W',
+        'R9Y04A' => '6100 48G Class4 PoE 4SFP+ 740W',
+    );
+    for my $sku ( sort keys %access_models ) {
+        $models = { 1 => $sku };
+        is( $info->model, $access_models{$sku},
+            "model__entity_${sku}__returns_product_name" );
+        $models = { 1 => '' };
+        $translated = "arubaWiredSwitch$sku";
+        is( $info->model, $access_models{$sku},
+            "model__oid_${sku}__returns_product_name" );
+    }
+    $translated = 'arubaWiredSwitchJL719C';
     $models = { 1 => '8360-48Y6C v2' };
     is( $info->model, '8360-48Y6C v2', 'Readable device model preserved' );
     $models = { 1 => 'JL999C' };
