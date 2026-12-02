@@ -42,7 +42,7 @@ use SNMP::Info::Airespace;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG);
 
-$VERSION = '3.985006';
+$VERSION = '3.985007';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,

@@ -39,7 +39,7 @@ use SNMP::Info;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985006';
+$VERSION = '3.985007';
 
 %MIBS = (
     'SYNOPTICS-ROOT-MIB'           => 'synoptics',

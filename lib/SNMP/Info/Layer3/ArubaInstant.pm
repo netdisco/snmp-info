@@ -36,7 +36,7 @@ use SNMP::Info::Layer3::Aruba;
 
 our @ISA = qw/SNMP::Info::Layer3::Aruba/;
 our ($VERSION, %MIBS, %GLOBALS, %FUNCS, %MUNGE);
-$VERSION = '3.985006';
+$VERSION = '3.985007';
 
 %MIBS = (%SNMP::Info::Layer3::Aruba::MIBS,
     'AI-AP-MIB' => 'aiWlanESSID');

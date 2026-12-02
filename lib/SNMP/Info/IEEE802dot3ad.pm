@@ -44,7 +44,7 @@ use SNMP::Info::Aggregate;
 
 our ($VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE);
 
-$VERSION = '3.985006';
+$VERSION = '3.985007';
 
 %MIBS = (
   %SNMP::Info::Aggregate::MIBS,

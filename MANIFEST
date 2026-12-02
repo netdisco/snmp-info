@@ -178,8 +178,8 @@ lib/SNMP/Info/Layer7/Liebert.pm
 lib/SNMP/Info/Layer7/Neoteris.pm
 lib/SNMP/Info/Layer7/Netscaler.pm
 lib/SNMP/Info/Layer7/QNAP.pm
-lib/SNMP/Info/Layer7/Synology.pm
 lib/SNMP/Info/Layer7/Stormshield.pm
+lib/SNMP/Info/Layer7/Synology.pm
 lib/SNMP/Info/LLDP.pm
 lib/SNMP/Info/MAU.pm
 lib/SNMP/Info/MRO.pm
@@ -213,6 +213,7 @@ xt/21_run-shards.t
 xt/21_run.t
 xt/fixtures/aruba-instant-8.10.json
 xt/fixtures/aruba-instant-8.4-radios.json
+xt/fixtures/arubacx-cipt.json
 xt/lib/My/Test/Class.pm
 xt/lib/My/Test/Run.pm
 xt/lib/Test/SNMP/Info.pm
@@ -288,6 +289,7 @@ xt/lib/Test/SNMP/Info/Layer3/AlteonAD.pm
 xt/lib/Test/SNMP/Info/Layer3/Altiga.pm
 xt/lib/Test/SNMP/Info/Layer3/Arista.pm
 xt/lib/Test/SNMP/Info/Layer3/Aruba.pm
+xt/lib/Test/SNMP/Info/Layer3/ArubaCX.pm
 xt/lib/Test/SNMP/Info/Layer3/ArubaInstant.pm
 xt/lib/Test/SNMP/Info/Layer3/BayRS.pm
 xt/lib/Test/SNMP/Info/Layer3/BlueCoatSG.pm
@@ -368,8 +370,8 @@ xt/lib/Test/SNMP/Info/Layer7/Liebert.pm
 xt/lib/Test/SNMP/Info/Layer7/Neoteris.pm
 xt/lib/Test/SNMP/Info/Layer7/Netscaler.pm
 xt/lib/Test/SNMP/Info/Layer7/QNAP.pm
-xt/lib/Test/SNMP/Info/Layer7/Synology.pm
 xt/lib/Test/SNMP/Info/Layer7/Stormshield.pm
+xt/lib/Test/SNMP/Info/Layer7/Synology.pm
 xt/lib/Test/SNMP/Info/LLDP.pm
 xt/lib/Test/SNMP/Info/MAU.pm
 xt/lib/Test/SNMP/Info/NortelStack.pm
@@ -379,5 +381,3 @@ xt/lib/Test/SNMP/Info/RapidCityLegacy.pm
 xt/lib/Test/SNMP/Info/RapidCityVRF.pm
 xt/lib/Test/SNMP/Info/SONMP.pm
 xt/lib/Test/SNMP/Info/VRF.pm
-xt/fixtures/arubacx-cipt.json
-xt/lib/Test/SNMP/Info/Layer3/ArubaCX.pm
