@@ -180,7 +180,28 @@ sub _munge_vsx_addr {
 }
 
 # Product codes reported by ENTITY-MIB or the product OID.
-%MODEL_MAP = ( 'JL719C' => '8360-48Y6C v2', );
+# CX 6000/6100 names follow ARUBAWIRED-NETWORKING-OID descriptions.
+%MODEL_MAP = (
+    'JL675A' => '6100 48G Class4 PoE 4SFP+ 370W',
+    'JL676A' => '6100 48G 4SFP+',
+    'JL677A' => '6100 24G Class4 PoE 4SFP+ 370W',
+    'JL678A' => '6100 24G 4SFP+',
+    'JL679A' => '6100 12G Class4 PoE 2G/2SFP+ 139W',
+    'JL719C' => '8360-48Y6C v2',
+    'R8N85A' => '6000 48G Class4 PoE 4SFP 370W',
+    'R8N85B' => '6000 48G Class4 PoE 4SFP 370W',
+    'R8N86A' => '6000 48G 4SFP',
+    'R8N86B' => '6000 48G 4SFP',
+    'R8N87A' => '6000 24G Class4 PoE 4SFP 370W',
+    'R8N87B' => '6000 24G Class4 PoE 4SFP 370W',
+    'R8N88A' => '6000 24G 4SFP',
+    'R8N88B' => '6000 24G 4SFP',
+    'R8N89A' => '6000 12G Class4 PoE 2G/2SFP 139W',
+    'R8N89B' => '6000 12G Class4 PoE 2G/2SFP 139W',
+    'R9Y03A' => '6000 48G Class4 PoE 4SFP 740W',
+    'R9Y03B' => '6000 48G Class4 PoE 4SFP 740W',
+    'R9Y04A' => '6100 48G Class4 PoE 4SFP+ 740W',
+);
 
 sub _at_pbb_one {
     my $in  = shift // {};
