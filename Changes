@@ -11,6 +11,11 @@ Version 3.985006
   * #712 Nexus: reach VRF, VLAN and MST contexts over SNMPv2c by community
     suffix
 
+  [BUG FIXES]
+
+  * #713 RapidCity: read BPDU guard from rcPortBpduGuardAdminEnabled, which
+    VOSS serves, before the obsolete rcPortBpduFilteringOperEnabled
+
 Version 3.985005 (2026-11-28)
 
   [ENHANCEMENTS]

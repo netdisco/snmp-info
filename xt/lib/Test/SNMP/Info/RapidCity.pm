@@ -84,6 +84,40 @@ sub i_duplex__cpu_rows_cached__ignores_them : Tests(1) {
     'Only the rcPortTable rows are reported');
 }
 
+sub i_bpduguard_enabled__guard_column_served__reports_it : Tests(1) {
+  my $test = shift;
+
+  $test->{info}->cache({
+    _rc_i_bpduguard  => 1, _rc_i_bpdufilter => 1,
+    store => {
+      rc_i_bpduguard  => {1 => 'true',  2 => 'false'},
+      rc_i_bpdufilter => {1 => 'false', 2 => 'false'},
+    },
+  });
+  cmp_deeply($test->{info}->i_bpduguard_enabled(),
+    {1 => 'true', 2 => 'false'},
+    'rcPortBpduGuardAdminEnabled is preferred');
+}
+
+sub i_bpduguard_enabled__only_filtering_served__falls_back : Tests(1) {
+  my $test = shift;
+
+  $test->{info}->cache({
+    _rc_i_bpdufilter => 1,
+    store => {rc_i_bpdufilter => {64 => 'false', 65 => 'true'}},
+  });
+  cmp_deeply($test->{info}->i_bpduguard_enabled(),
+    {64 => 'false', 65 => 'true'},
+    'The obsolete rcPortBpduFilteringOperEnabled is the fallback');
+}
+
+sub i_bpduguard_enabled__neither_served__returns_undef : Tests(1) {
+  my $test = shift;
+
+  is($test->{info}->i_bpduguard_enabled(), undef,
+    'No data without either column');
+}
+
 sub _lag_vendor_domains__peer_unset__no_domain : Tests(1) {
   my $test = shift;
 
