@@ -40,7 +40,7 @@ use SNMP::Info::VRF;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985005';
+$VERSION = '3.985006';
 
 %MIBS = ( 'RAPID-CITY' => 'rapidCity' );
 

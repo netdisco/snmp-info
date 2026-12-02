@@ -2,7 +2,7 @@ NAME
     SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 VERSION
-    SNMP::Info - Version 3.985005
+    SNMP::Info - Version 3.985006
 
 AUTHOR
     SNMP::Info is maintained by team of Open Source authors headed by Eric
@@ -37,9 +37,9 @@ SYNOPSIS
                                 # Version   => 3
                                 # SecLevel  => 'authPriv', # authPriv|authNoPriv|noAuthNoPriv
                                 # SecName   => 'myuser',
-                                # AuthProto => 'MD5',      # MD5|SHA|SHA512|SHA384|SHA256|SHA224
+                                # AuthProto => 'SHA-256',  # see "SNMPv3 Protocols"
                                 # AuthPass  => 'authp4ss',
-                                # PrivProto => 'DES',      # DES|AES|AES128|AES192|AES256
+                                # PrivProto => 'AES',      # see "SNMPv3 Protocols"
                                 # PrivPass  => 'pr1vp4ss',
 
                                 # Rarer options - see https://metacpan.org/pod/SNMP for full list
@@ -137,7 +137,7 @@ REQUIREMENTS
         "./configure --with-perl-modules" from the top directory of the
         net-snmp distribution. The net-snmp version and configuration will
         also determine which authentication and privacy protocols are
-        available when using snmpv3.
+        available when using snmpv3; see "SNMPv3 Protocols".
 
         Net-SNMP can be found at <http://net-snmp.sourceforge.net>.
 
@@ -1437,6 +1437,40 @@ USAGE
         the objects (e.g., "sysObjectID", "sysDescr") that we use to
         identify the device.
 
+  SNMPv3 Protocols
+    The authentication ("AuthProto") and privacy ("PrivProto") protocols an
+    SNMPv3 session can use are set when Net-SNMP is built, not by
+    SNMP::Info.
+
+    Which names an install accepts depends on how its Net-SNMP was built,
+    and Net-SNMP's documentation (snmpcmd(1), snmp.conf(5), and the SNMP
+    module's own POD) does not list every name a build may accept. To see
+    the names your install accepts, without contacting a device, run
+    contrib/util/snmpv3_protocols.pl or call snmpv3_protocols(). They
+    include Cisco's variants of AES-192 and AES-256 when the build supports
+    them.
+
+    Use the full name the script lists. Net-SNMP may accept a shortened name
+    as a different protocol.
+
+    When a session cannot be created because of a protocol or pass phrase,
+    error() names the option to change and the value passed, and lists the
+    names the loaded Net-SNMP accepts. Pass phrases are never included. For
+    Net-SNMP's own messages, set "DebugSNMP" to 1; some, such as why a pass
+    phrase was refused, are shown only then.
+
+    SNMP::Info->snmpv3_protocols()
+        Returns a HASH reference with keys "auth" and "priv", each an ARRAY
+        reference of the protocol names the loaded Net-SNMP accepts, one
+        name per protocol. It creates SNMPv3 sessions to test each name but
+        sends no packet, since Net-SNMP contacts a device only on its first
+        request. Results are cached for the process.
+
+         my $protocols = SNMP::Info->snmpv3_protocols();
+         print join( ', ', @{ $protocols->{priv} } ), "\n";
+
+        A name a future Net-SNMP adds is not listed.
+
   Data is Cached
     Methods and subroutines requesting data from a device will only load the
     data once, and then return cached versions of that data.
@@ -1616,10 +1650,10 @@ USAGE
     4.  Call update() with no arguments to return to the default context.
 
     A context whose "v2c" or "v3" is undef cannot be reached over that SNMP
-    version. NX-OS refuses community suffixes, so its VLAN and MST contexts
-    need SNMPv3 (SNMP::Info::Layer3::Nexus).
+    version. NX-OS refuses to configure a community suffix but answers one
+    for its VLAN, MST and VRF contexts (SNMP::Info::Layer3::Nexus).
 
-    A site can map a plain community to a VRF context in the device
+    A site can also map a plain community to a VRF context in the device
     configuration (NX-OS "snmp-server mib community-map"). The VRF readers
     recognize such a session only where the class can read the mapping from
     the device: NX-OS (SNMP::Info::Layer3::Nexus) and VOSS

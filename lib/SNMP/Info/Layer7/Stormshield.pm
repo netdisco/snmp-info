@@ -40,7 +40,7 @@ use Data::Dumper;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985005';
+$VERSION = '3.985006';
 
 %MIBS = (
     %SNMP::Info::Layer7::MIBS,
