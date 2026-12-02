@@ -2324,10 +2324,10 @@ Call C<update()> with no arguments to return to the default context.
 =back
 
 A context whose C<v2c> or C<v3> is undef cannot be reached over that
-SNMP version.  NX-OS refuses community suffixes, so its VLAN and MST
-contexts need SNMPv3 (L<SNMP::Info::Layer3::Nexus>).
+SNMP version.  NX-OS refuses to configure a community suffix but answers
+one for its VLAN, MST and VRF contexts (L<SNMP::Info::Layer3::Nexus>).
 
-A site can map a plain community to a VRF context in the device
+A site can also map a plain community to a VRF context in the device
 configuration (NX-OS C<snmp-server mib community-map>).  The VRF readers
 recognize such a session only where the class can read the mapping from
 the device: NX-OS (L<SNMP::Info::Layer3::Nexus>) and VOSS

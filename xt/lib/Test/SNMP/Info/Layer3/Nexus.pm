@@ -114,10 +114,10 @@ sub snmp_context : Tests(3) {
   $info->clear_cache();
   $info->cache(_nxos_mst_cache(qw/mst-0 mst-1 mst-2/));
   cmp_deeply($info->snmp_context('vlan', 10),
-    {kind => 'vlan', id => 10, v2c => undef, v3 => 'vlan-10'},
-    'VLAN context: SNMPv3 only');
+    {kind => 'vlan', id => 10, v2c => '%s@10', v3 => 'vlan-10'},
+    'VLAN context: community suffix or SNMPv3');
   cmp_deeply($info->snmp_context('mst', 1),
-    {kind => 'mst', id => 1, v2c => undef, v3 => 'mst-1'},
+    {kind => 'mst', id => 1, v2c => '%s@mst-1', v3 => 'mst-1'},
     'MST context where the agent lists it');
 
   $info->clear_cache();
@@ -151,8 +151,23 @@ sub snmp_context__vrf_mapped__v3_is_context : Tests(1) {
   $info->clear_cache();
   $info->cache(_vrf_context_cache(red => 'red'));
   cmp_deeply($info->snmp_context('vrf', 'red'),
-    {kind => 'vrf', id => 'red', v2c => undef, v3 => 'red'},
-    'The context mapped to the VRF, v3 only');
+    {kind => 'vrf', id => 'red', v2c => '%s@red', v3 => 'red'},
+    'The context mapped to the VRF, by suffix or SNMPv3');
+}
+
+sub snmp_context__vrf_v2c__is_sprintf_template : Tests(2) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->clear_cache();
+  $info->cache(_vrf_context_cache(red => 'red'));
+  is(sprintf($info->snmp_context('vrf', 'red')->{v2c}, 'public'),
+    'public@red', 'The template takes the community');
+
+  $info->clear_cache();
+  $info->cache(_vrf_context_cache('r%d' => 'red'));
+  is(sprintf($info->snmp_context('vrf', 'red')->{v2c}, 'public'),
+    'public@r%d', 'A % in the context name is escaped');
 }
 
 sub snmp_context__vrf_other_context_name__v3_is_that_name : Tests(2) {
@@ -162,7 +177,7 @@ sub snmp_context__vrf_other_context_name__v3_is_that_name : Tests(2) {
   $info->clear_cache();
   $info->cache(_vrf_context_cache('ctx-r' => 'red'));
   cmp_deeply($info->snmp_context('vrf', 'red'),
-    {kind => 'vrf', id => 'red', v2c => undef, v3 => 'ctx-r'},
+    {kind => 'vrf', id => 'red', v2c => '%s@ctx-r', v3 => 'ctx-r'},
     'A context named otherwise is the VRF context');
 
   $info->clear_cache();
@@ -586,16 +601,16 @@ sub vrf_subnets__green_context__ipv6_only : Tests(2) {
   is($subnets->{(keys %$subnets)[0]}{family}, 'ipv6', 'Family ipv6');
 }
 
-sub snmp_context__vlan_and_mst__unchanged : Tests(3) {
+sub snmp_context__vlan_and_mst__by_community_suffix : Tests(3) {
   my $test = shift;
   my $info = $test->{info};
 
   $info->clear_cache();
   $info->cache(_nxos_mst_cache(qw/mst-0 mst-1/));
   cmp_deeply($info->snmp_context('vlan', 10),
-    {kind => 'vlan', id => 10, v2c => undef, v3 => 'vlan-10'}, 'vlan');
+    {kind => 'vlan', id => 10, v2c => '%s@10', v3 => 'vlan-10'}, 'vlan');
   cmp_deeply($info->snmp_context('mst', 1),
-    {kind => 'mst', id => 1, v2c => undef, v3 => 'mst-1'}, 'mst');
+    {kind => 'mst', id => 1, v2c => '%s@mst-1', v3 => 'mst-1'}, 'mst');
   is($info->snmp_context('mst', 2), undef, 'unlisted mst');
 }
 
@@ -619,8 +634,8 @@ sub stp_trees : Tests(7) {
   cmp_deeply([sort keys %$trees], [qw/vlan.10 vlan.20/],
     'Rapid-PVST+: trees from the role table');
   cmp_deeply($trees->{'vlan.10'}{contexts},
-    [{kind => 'vlan', id => 10, v2c => undef, v3 => 'vlan-10'}],
-    'VLAN 10 read over SNMPv3');
+    [{kind => 'vlan', id => 10, v2c => '%s@10', v3 => 'vlan-10'}],
+    'VLAN 10 read by suffix or SNMPv3');
   is($trees->{'vlan.10'}{root}, undef,
     'No root served in the default context');
   is($trees->{'vlan.10'}{measured}, 1, 'NX-OS Rapid-PVST+ is measured');
@@ -630,7 +645,7 @@ sub stp_trees : Tests(7) {
   $trees = $info->stp_trees();
   cmp_deeply(
     [@{$trees->{'cist.0'}}{qw/contexts ports_complete/}],
-    [[{kind => 'mst', id => 0, v2c => undef, v3 => 'mst-0'}], 0],
+    [[{kind => 'mst', id => 0, v2c => '%s@mst-0', v3 => 'mst-0'}], 0],
     'CIST read in mst-0; whether it maps ports to ifIndex is unmeasured');
   cmp_deeply([map { $_->{v3} } @{$trees->{'msti.1'}{contexts}}],
     [qw/mst-1 vlan-10/], 'MSTI 1: its own context first, then VLAN 10');
