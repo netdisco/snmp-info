@@ -65,6 +65,56 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub model : Tests(12) {
+    my $test = shift;
+    my $info = $test->{info};
+    my ( $id, $description, $translated );
+    no warnings 'redefine';
+    local *SNMP::Info::Layer2::id          = sub { return $id };
+    local *SNMP::Info::Layer2::description = sub { return $description };
+    local *SNMP::translateObj              = sub { return $translated };
+
+    my @cases = (
+        [   '.1.3.6.1.4.1.6603.0', 'AMS-1208P GigaBit Ethernet Switch',
+            undef,                 'AMS-1208P'
+        ],
+        [   '1.3.6.1.4.1.6603.0', 'AMS-1208P GigaBit Ethernet Switch',
+            'enterprises.6603.0', 'AMS-1208P'
+        ],
+        [   '.1.3.6.1.4.1.6603.0', 'Other GigaBit Ethernet Switch',
+            undef,                 '.1.3.6.1.4.1.6603.0'
+        ],
+        [   '.1.3.6.1.4.1.6603.0', 'AMS-1208P GigaBit Ethernet Switch extra',
+            undef,                 '.1.3.6.1.4.1.6603.0'
+        ],
+        [   '.1.3.6.1.4.1.6603.0', 'extra AMS-1208P GigaBit Ethernet Switch',
+            undef,                 '.1.3.6.1.4.1.6603.0'
+        ],
+        [ '.1.3.6.1.4.1.6603.0', undef, undef, '.1.3.6.1.4.1.6603.0' ],
+        [   '.1.3.6.1.4.1.6603.1', 'AMS-1208P GigaBit Ethernet Switch',
+            undef,                 '.1.3.6.1.4.1.6603.1'
+        ],
+        [ '.1.3.6.1.4.1.9.1.1',   undef, 'ciscoExample',    'Example' ],
+        [ '.1.3.6.1.4.1.11.1',    undef, 'hpSwitchExample', 'Example' ],
+        [ '.1.3.6.1.4.1.99999.1', undef, undef, '.1.3.6.1.4.1.99999.1' ],
+        [ undef,                  undef, undef, '' ],
+    );
+
+    for my $case (@cases) {
+        ( $id, $description, $translated ) = @$case;
+        is( $info->model(), $case->[3],
+            'Model fallback: '
+                . ( $description || $translated || $id || 'no ID' ) );
+    }
+    $id         = '.1.3.6.1.4.1.6603.00';
+    $translated = undef;
+    {
+        local *SNMP::Info::Layer2::description
+            = sub { die 'Unexpected sysDescr read' };
+        is( $info->model(), $id, 'Other OIDs do not read sysDescr' );
+    }
+}
+
 sub interfaces : Tests(2) {
   my $test = shift;
 

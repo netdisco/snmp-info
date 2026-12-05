@@ -65,6 +65,68 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub model : Tests(12) {
+    my $test = shift;
+    my $info = $test->{info};
+    my $id   = '.1.3.6.1.4.1.890.1.15';
+    my $translated;
+    my $classes = {
+        64       => 'stack',
+        67108992 => 'chassis',
+        68157952 => 'container',
+        68420352 => 'module',
+        68424704 => 'other',
+        68424769 => 'port',
+    };
+    my $models = {
+        64       => '',
+        67108992 => 'GS1900-10HP',
+        68157952 => '',
+        68420352 => 'GS1900-10HP',
+        68424704 => 'RTL8380M',
+        68424769 => '',
+    };
+    no warnings 'redefine';
+    local *SNMP::Info::Layer3::id      = sub { return $id };
+    local *SNMP::Info::Layer3::e_class = sub { return $classes };
+    local *SNMP::Info::Layer3::e_model = sub { return $models };
+    local *SNMP::Info::Layer3::debug   = sub { return 0 };
+    local *SNMP::translateObj          = sub { return $translated };
+
+    is( $info->model(), 'GS1900-10HP', 'Reported chassis model selected' );
+    $id         = '1.3.6.1.4.1.890.1.15';
+    $translated = 'enterprises.890.1.15';
+    is( $info->model(), 'GS1900-10HP', 'Optional leading OID dot' );
+    $models->{67108992} = '';
+    is( $info->model(), $translated, 'Empty chassis does not select module' );
+    $models->{67108992} = '   ';
+    is( $info->model(), $translated, 'Blank chassis falls back' );
+    $models = undef;
+    is( $info->model(), $translated, 'Missing model table falls back' );
+    $models  = { 67108992 => 'GS1900-10HP' };
+    $classes = undef;
+    is( $info->model(), $translated, 'Missing class table falls back' );
+    $classes = { 67108992 => 'chassis', 67108993 => 'chassis' };
+    $models->{67108993} = 'Different model';
+    is( $info->model(), $translated, 'Ambiguous chassis models fall back' );
+    $models->{67108993} = 'GS1900-10HP';
+    is( $info->model(), 'GS1900-10HP', 'Matching chassis models agree' );
+    $id         = '.1.3.6.1.4.1.890.1.150';
+    $translated = undef;
+    {
+        local *SNMP::Info::Layer3::e_class
+            = sub { die 'Unexpected ENTITY walk' };
+        is( $info->model(), $id, 'Neighboring product OID is unchanged' );
+        $id         = '.1.3.6.1.4.1.9.1.1';
+        $translated = 'ciscoExample';
+        is( $info->model(), 'Example', 'Cisco translation is unchanged' );
+        $translated = 'catExample';
+        is( $info->model(), 'Example', 'Catalyst translation is unchanged' );
+        $id = undef;
+        is( $info->model(), undef, 'Missing sysObjectID is unchanged' );
+    }
+}
+
 sub duplicates : Tests(2) {
   my $test = shift;
 

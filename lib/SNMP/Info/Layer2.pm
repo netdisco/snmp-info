@@ -113,8 +113,17 @@ $VERSION = '3.985007';
 # $l2->model() - Looks at sysObjectID which gives the oid of the system
 #       name, contained in a proprietary MIB.
 sub model {
-    my $l2    = shift;
-    my $id    = $l2->id();
+    my $l2 = shift;
+    my $id = $l2->id();
+
+    # This shared Vitesse OID does not identify the switch manufacturer.
+    # Recognize only the model and sysDescr reported in issue #716.
+    if ( defined $id && $id =~ /^\.?1\.3\.6\.1\.4\.1\.6603\.0\z/ ) {
+        my $description = $l2->description() || '';
+        return $1
+            if $description =~ /\A(AMS-1208P) GigaBit Ethernet Switch\z/;
+    }
+
     my $model = &SNMP::translateObj($id) || $id || '';
 
     # HP
@@ -297,6 +306,9 @@ Cisco MIBs.
 For HP devices, removes C<'hpswitch'> from the name
 
 For Cisco devices, removes c<'sysid'> from the name
+
+Recognizes the AMS-1208P from its exact C<sysDescr> when C<sysObjectID>
+is C<.1.3.6.1.4.1.6603.0>.
 
 =item $l2->vendor()
 
