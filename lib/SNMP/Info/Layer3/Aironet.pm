@@ -41,7 +41,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE);
 
-$VERSION = '3.985007';
+$VERSION = '3.985008';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,

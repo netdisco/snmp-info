@@ -42,7 +42,7 @@ use SNMP::Info::Layer2::Cisco;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985007';
+$VERSION = '3.985008';
 
 %MIBS = (
     %SNMP::Info::Layer2::Cisco::MIBS,
