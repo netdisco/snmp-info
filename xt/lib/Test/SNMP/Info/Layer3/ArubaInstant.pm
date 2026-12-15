@@ -635,15 +635,20 @@ sub e_type : Tests(1) {
         'AP model object identifiers');
 }
 
-sub e_serial : Tests(2) {
-    my $info = _load_cluster(shift->{info});
-    is_deeply($info->e_serial(),
-        { 0 => 'SERIAL0001', '2.0.0.10.20.31' => 'SERIAL0001',
-          '2.0.0.10.20.32' => 'SERIAL0002' },
-        'conductor serial on the chassis, each AP its own');
+sub e_serial : Tests(3) {
+    my $info = _load_cluster( shift->{info} );
+    is_deeply(
+        $info->e_serial(),
+        {   '2.0.0.10.20.31' => 'SERIAL0001',
+            '2.0.0.10.20.32' => 'SERIAL0002'
+        },
+        'each AP its own serial, none on the virtual chassis'
+    );
+    is( $info->serial(), 'SERIAL0001',
+        'the device serial is still the conductor AP' );
 
-    delete $info->{_instant_conductor_ip};
-    is($info->e_serial()->{0}, '', 'empty chassis serial without a conductor');
+    $info->{store}{instant_ap_serial} = {};
+    is_deeply( $info->e_serial(), {}, 'nothing without AP serials' );
 }
 
 sub e_hwver : Tests(1) {

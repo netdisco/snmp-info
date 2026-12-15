@@ -514,11 +514,14 @@ sub e_type {
     return $instant->instant_ap_type() || {};
 }
 
+# The chassis is the virtual controller, which has no hardware of its own.
+# The conductor's serial is on its AP entry; the conductor role moves to
+# another AP at failover.
 sub e_serial {
     my $instant = shift;
 
     my $serials = $instant->instant_ap_serial() || {};
-    my %e_serial = ( 0 => $instant->serial() // '' );
+    my %e_serial;
     foreach my $iid ( keys %$serials ) {
         $e_serial{$iid} = $serials->{$iid} if defined $serials->{$iid};
     }
@@ -607,8 +610,10 @@ agent numbers by ifIndex without a C<dot1dBasePortTable>, are not mapped.
 Each AP of the cluster is an entity of class C<ap> under a chassis for the
 virtual controller, as L<SNMP::Info::Layer3::Aruba> reports controller APs.
 Unlike the controller classes, each AP's name is its entity name. The
-chassis carries the conductor AP's serial number and the virtual controller
-software version.
+chassis carries the virtual controller software version but no serial
+number: the virtual controller has no hardware of its own, and the
+conductor AP's serial number is on that AP's entity. C<serial()> returns
+the conductor AP's serial number.
 
 =head2 Aruba Instant Globals (F<AI-AP-MIB>)
 
@@ -979,8 +984,8 @@ Returns the model object identifier of each AP.
 
 =item e_serial
 
-Returns the conductor AP's serial number for the chassis, and each AP's
-serial number.
+Returns each AP's serial number. The virtual controller chassis has
+none.
 
 (C<aiAPSerialNum>)
 
