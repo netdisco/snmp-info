@@ -4,6 +4,8 @@ Version 3.985008
 
   * #717 Layer2/Layer3: use the reported AMS-1208P and Zyxel GS1900
     chassis model names instead of generic enterprise OIDs (#716)
+  * #719 ArubaInstant: leave the virtual controller chassis without a
+    serial number; each AP keeps its own
 
 Version 3.985007 (2026-12-03)
 
