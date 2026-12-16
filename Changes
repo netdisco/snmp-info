@@ -1,5 +1,10 @@
 Version 3.985009
 
+  [BUG FIXES]
+
+  * #720 MikroTik: detect supported CSS106, CSS326 and CSS610 switches
+    running SwOS and report Layer 2 when sysServices is absent
+
 Version 3.985008 (2026-12-15)
 
   [BUG FIXES]
