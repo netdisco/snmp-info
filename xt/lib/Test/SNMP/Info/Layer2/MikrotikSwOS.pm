@@ -11,11 +11,19 @@ sub setup : Tests(setup) {
     });
 }
 
-sub device_type : Tests(2) {
+sub device_type : Tests(5) {
     my $test = shift;
     my $info = $test->{info};
     is($info->device_type(), $test->class,
         'CSS106 without sysServices selects the SwOS class');
+
+    for my $description ('CSS326-24G-2S+ SwOS v2.18',
+                         'CSS610-8P-2S+ SwOS v2.20',
+                         'CSS610-8P-2S+ SwOS v2.21') {
+        $info->cache({ '_description' => $description });
+        is($info->device_type(), $test->class,
+            "SwOS class selected for $description");
+    }
 
     $info->cache({ '_description' => 'RouterOS RB750Gr3', '_layers' => 78 });
     is($info->device_type(), 'SNMP::Info::Layer3::Mikrotik',

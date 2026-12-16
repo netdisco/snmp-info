@@ -89,8 +89,9 @@ SNMP::Info Developers
 
 =head1 DESCRIPTION
 
-Supports the MikroTik CSS106-1G-4P-1S running SwOS. Interface and host
-forwarding entries use the standard IF-MIB and BRIDGE-MIB methods.
+Supports the MikroTik CSS106-1G-4P-1S, CSS326-24G-2S+ and CSS610-8P-2S+
+running SwOS or SwOS Lite. Interface and host forwarding entries use the
+standard IF-MIB and BRIDGE-MIB methods.
 
 =head2 Inherited Classes
 
