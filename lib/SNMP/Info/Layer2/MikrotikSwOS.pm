@@ -35,8 +35,15 @@ use base 'SNMP::Info::Layer2';
 
 our $VERSION = '3.985008';
 
-our %MIBS    = %SNMP::Info::Layer2::MIBS;
-our %GLOBALS = %SNMP::Info::Layer2::GLOBALS;
+our %MIBS = (
+    %SNMP::Info::Layer2::MIBS,
+    'MIKROTIK-MIB' => 'mtxrSystem',
+);
+
+our %GLOBALS = (
+    %SNMP::Info::Layer2::GLOBALS,
+    'serial1' => 'mtxrSystem.3.0',
+);
 our %FUNCS   = %SNMP::Info::Layer2::FUNCS;
 our %MUNGE   = %SNMP::Info::Layer2::MUNGE;
 
@@ -91,6 +98,10 @@ forwarding entries use the standard IF-MIB and BRIDGE-MIB methods.
 
 =back
 
+=head2 Required MIBs
+
+F<MIKROTIK-MIB>
+
 =head2 Inherited MIBs
 
 See L<SNMP::Info::Layer2/"Required MIBs">.
@@ -112,6 +123,10 @@ Returns C<swos>.
 =item $swos->layers()
 
 Returns the reported layers, or indicates Layer 2 if C<sysServices> is absent.
+
+=item $swos->serial1()
+
+Returns the hardware serial number (C<mtxrSystem.3.0>).
 
 =item $swos->model()
 
