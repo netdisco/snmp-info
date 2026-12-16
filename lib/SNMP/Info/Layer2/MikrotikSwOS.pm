@@ -37,17 +37,12 @@ our $VERSION;
 
 $VERSION = '3.985008';
 
-our %MIBS = (
-    %SNMP::Info::Layer2::MIBS,
-    'MIKROTIK-MIB' => 'mtxrSystem',
-);
+our %MIBS = ( %SNMP::Info::Layer2::MIBS, 'MIKROTIK-MIB' => 'mtxrSystem', );
 
-our %GLOBALS = (
-    %SNMP::Info::Layer2::GLOBALS,
-    'serial1' => 'mtxrSystem.3.0',
-);
-our %FUNCS   = %SNMP::Info::Layer2::FUNCS;
-our %MUNGE   = %SNMP::Info::Layer2::MUNGE;
+our %GLOBALS
+    = ( %SNMP::Info::Layer2::GLOBALS, 'serial1' => 'mtxrSystem.3.0', );
+our %FUNCS = %SNMP::Info::Layer2::FUNCS;
+our %MUNGE = %SNMP::Info::Layer2::MUNGE;
 
 sub vendor { return 'mikrotik'; }
 
@@ -59,14 +54,14 @@ sub layers {
 }
 
 sub model {
-    my $self = shift;
+    my $self  = shift;
     my $descr = $self->description() || '';
     return $1 if $descr =~ /\A(\S+)\s+SwOS(?:\s|\z)/i;
     return $self->SUPER::model();
 }
 
 sub os_ver {
-    my $self = shift;
+    my $self  = shift;
     my $descr = $self->description() || '';
     return $1 if $descr =~ /\A\S+\s+SwOS\s+v?(\d\S*)\s*\z/i;
     return;
