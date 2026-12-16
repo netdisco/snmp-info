@@ -33,7 +33,9 @@ use strict;
 use warnings;
 use base 'SNMP::Info::Layer2';
 
-our $VERSION = '3.985008';
+our $VERSION;
+
+$VERSION = '3.985008';
 
 our %MIBS = (
     %SNMP::Info::Layer2::MIBS,
