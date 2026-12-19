@@ -307,12 +307,15 @@ sub i_vlan {
     }
 
     my $old_index = $juniper->jnx_v_index() || {};
+
     # The membership tables use VLAN indexes, so read the full tables even
     # when the caller requests a single interface.
-    my $untagged = scalar keys %$old_index
+    my $untagged
+        = scalar keys %$old_index
         ? $juniper->i_vlan_membership_untagged() || {}
         : {};
-    my $membership = scalar keys %$old_index
+    my $membership
+        = scalar keys %$old_index
         ? $juniper->i_vlan_membership() || {}
         : {};
     my $i_pvid = $juniper->qb_i_vlan($partial) || {};
@@ -354,7 +357,7 @@ sub _pvid_vlan {
 
     my %untagged = map { $_ => 1 } grep {defined} @{ $untagged || [] };
     return $translated if $untagged{$translated};
-    return $pvid if $untagged{$pvid};
+    return $pvid       if $untagged{$pvid};
 
     my %member = map { $_ => 1 } grep {defined} @{ $membership || [] };
     return $pvid if $member{$pvid} and !$member{$translated};
