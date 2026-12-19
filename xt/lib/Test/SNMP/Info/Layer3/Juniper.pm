@@ -430,6 +430,75 @@ sub i_vlan : Tests(7) {
   cmp_deeply($test->{info}->i_vlan(), {}, q(No data returns empty hash));
 }
 
+sub i_vlan__pre_els_trunk_membership : Tests(8) {
+  my $test = shift;
+  my $info = $test->{info};
+  delete $info->{'_jnx_els_v_index'};
+
+  # EX3300 12.3R12-S21: dot1qPvid gives VLAN 10 on a trunk, but
+  # dot1qVlanStaticUntagged omits that port; internal index 10 is VLAN 0.
+  my $bport_561 = pack('H*', ('00' x 70) . '80');
+  my $bport_562 = pack('H*', ('00' x 70) . '40');
+  $info->{store}{bp_index}      = {561 => 554, 562 => 555};
+  $info->{store}{qb_i_vlan}     = {561 => 10};
+  $info->{store}{jnx_v_index}   = {6   => 10, 10 => 0, 3 => 45};
+  $info->{store}{qb_v_untagged} = {6   => $bport_562};
+  $info->{store}{qb_v_egress}   = {6   => $bport_561, 3 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Trunk PVID preserved when full membership excludes translated VLAN 0)
+  );
+  is($info->i_vlan(554)->{554},
+    10, q(Single interface PVID uses full VLAN membership));
+
+  # A second EX3300 has the same collision, but index 10 maps to VLAN 40.
+  $info->{store}{jnx_v_index}   = {21 => 10, 10 => 40, 5 => 45};
+  $info->{store}{qb_v_egress}   = {21 => $bport_561, 5 => $bport_561};
+  $info->{store}{qb_v_untagged} = {21 => $bport_562};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Trunk PVID preserved when full membership excludes translated VLAN 40)
+  );
+
+  $info->{store}{qb_v_egress} = {21 => $bport_561, 10 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Both candidates are members so retain index translation)
+  );
+
+  $info->{store}{qb_v_egress} = {5 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Neither candidate is a member so retain index translation)
+  );
+
+  $info->{store}{qb_v_egress} = {10 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Translated candidate alone is a member)
+  );
+
+  $info->{store}{qb_v_untagged} = {21 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Untagged raw VLAN takes precedence over full membership)
+  );
+
+  $info->{store}{qb_v_untagged} = {10 => $bport_561};
+  $info->{store}{qb_v_egress}   = {21 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Untagged translated VLAN takes precedence over full membership)
+  );
+}
+
 sub v_name : Tests(4) {
   my $test = shift;
 
