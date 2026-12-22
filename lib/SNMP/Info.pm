@@ -1411,6 +1411,12 @@ Subclass for Stormshield Network Security appliances.
 
 See documentation in L<SNMP::Info::Layer7::Stormshield> for details.
 
+=item SNMP::Info::Layer7::Viptela
+
+Subclass for Cisco Catalyst SD-WAN (formerly Viptela) controllers.
+
+See documentation in L<SNMP::Info::Layer7::Viptela> for details.
+
 
 =back
 
@@ -2800,6 +2806,7 @@ sub device_type {
         21796 => 'SNMP::Info::Layer7::HWGroup',
         24681 => 'SNMP::Info::Layer7::QNAP',
         26866 => 'SNMP::Info::Layer7::Gigamon',
+        41916 => 'SNMP::Info::Layer7::Viptela',
         55062 => 'SNMP::Info::Layer7::QNAP',
     );
 
