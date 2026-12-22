@@ -1,0 +1,70 @@
+package Test::SNMP::Info::Layer7::Viptela;
+
+use Test::Class::Most parent => 'My::Test::Class';
+use SNMP::Info::Layer7::Viptela;
+
+my $DEVICES = '.1.3.6.1.4.1.41916.3.2';
+
+sub setup : Tests(setup) {
+    my $test = shift;
+    $test->SUPER::setup;
+    $test->{info}->cache({
+        '_description'      => 'Viptela SNMP agent',
+        '_id'               => "$DEVICES.12",
+        '_layers'           => 72,
+        '_os_ver'           => '20.18.5',
+        '_viptela_services' => 'vBond',
+        '_viptela_serial'   => 'None',
+        'store'             => {},
+    });
+}
+
+sub vendor : Tests(1) {
+    is(shift->{info}->vendor(), 'cisco', 'Vendor');
+}
+
+sub os : Tests(1) {
+    is(shift->{info}->os(), 'viptela', 'OS');
+}
+
+sub os_ver : Tests(2) {
+    my $test = shift;
+    is($test->{info}->os_ver(), '20.18.5', 'Cached version');
+    $test->{info}->clear_cache();
+    $test->mock_session->{Data}{'VIPTELA-OPER-SYSTEM::systemStatusVersion'}
+        = { 0 => '20.15.1' };
+    is($test->{info}->os_ver(), '20.15.1', 'Version read via MIB scalar');
+}
+
+sub model : Tests(6) {
+    my $test = shift;
+    my $info = $test->{info};
+    is($info->model(), 'vbond', 'vEdge Cloud running vBond');
+
+    $info->{_viptela_services} = '';
+    is($info->model(), 'vedgeCloud', 'Plain vEdge Cloud');
+
+    my %models = (1 => 'vsmart', 2 => 'vmanage', 3 => 'vbond');
+    foreach my $id (sort keys %models) {
+        $info->{_id} = "$DEVICES.$id";
+        is($info->model(), $models{$id}, "Model $models{$id}");
+    }
+
+    $info->clear_cache();
+    $info->{_id} = "$DEVICES.1";
+    is($info->model(), 'vsmart', 'Services not available');
+}
+
+sub serial : Tests(4) {
+    my $test = shift;
+    my $info = $test->{info};
+    is($info->serial(), undef, 'Literal None is not a serial');
+    $info->{_viptela_serial} = '';
+    is($info->serial(), undef, 'Empty serial');
+    $info->{_viptela_serial} = 'SYNTHETIC0001';
+    is($info->serial(), 'SYNTHETIC0001', 'Real serial');
+    $info->clear_cache();
+    is($info->serial(), undef, 'Missing serial');
+}
+
+1;
