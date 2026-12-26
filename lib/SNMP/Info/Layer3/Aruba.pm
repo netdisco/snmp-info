@@ -514,11 +514,10 @@ sub i_vlan_membership {
 	my $ssid_vlans = $aruba->aruba_ssid_vlan();
 	my $if_vlans   = $aruba->aruba_if_vlan_member();
 
-	my %vlan_essid;
 	my %essid_vlans;
 
-	# Create a hash of vlan and textual ssid
-	# Possible to have more than one vlan per ssid
+	# Create a hash of textual ssid and its vlans
+	# An ssid can have several vlans, and a vlan several ssids
 	foreach my $oid ( keys %$ssid_vlans ) {
 		my @parts   = split( /\./, $oid );
 		my $ssidlen = shift(@parts);
@@ -529,9 +528,8 @@ sub i_vlan_membership {
 		my $vlan = shift(@parts);
 		next unless defined $vlan and $vlan >= 1 and $vlan <= 4094;
 
-		$vlan_essid{$vlan} = $ssid;
+		push( @{ $essid_vlans{$ssid} }, $vlan );
 	}
-	push @{ $essid_vlans{ $vlan_essid{$_} } }, $_ foreach keys %vlan_essid;
 
 	my $i_vlan_membership = {};
 
@@ -551,10 +549,11 @@ sub i_vlan_membership {
 		my $vlans = $essid_vlans{$ssid} or next;
 
 		# The radios of an SSID share one list; a second SSID gets a copy
+		my $listed = $i_vlan_membership->{$idx} || $vlans;
+		my %seen   = map { $_ => 1 } @$listed;
+		my @added  = grep { !$seen{$_} } @$vlans;
 		$i_vlan_membership->{$idx}
-			= $i_vlan_membership->{$idx}
-			? [ @{ $i_vlan_membership->{$idx} }, @$vlans ]
-			: $vlans;
+			= @added ? [ @$listed, @added ] : $listed;
 	}
 	return $i_vlan_membership;
 }
