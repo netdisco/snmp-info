@@ -65,6 +65,37 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub neighbor_text : Tests(9) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my %padded = (
+    fdp_ver      => 'IronWare 08.0', fdp_id => 'switch',
+    fdp_platform => 'ICX7150',       fdp_port => 'ethernet1/2/4',
+  );
+  foreach my $method (sort keys %padded) {
+    $info->{"_$method"} = 1;
+    $info->{store}{$method} = {'1.1' => "$padded{$method}\0\0"};
+    is($info->$method()->{'1.1'},
+      $padded{$method}, "${method}__padded__has_no_nulls");
+  }
+
+  $info->{store}{fdp_id} = {
+    '1.1' => pack('H*', '02005e005301'), '6.1' => pack('H*', '02005e00530a'),
+  };
+  is($info->fdp_id()->{'1.1'}, '02:00:5e:00:53:01', 'fdp_id__mac__is_text');
+  is($info->fdp_id()->{'6.1'}, '02:00:5e:00:53:0a',
+    'fdp_id__mac_with_line_feed__is_text');
+
+  my %short = ('1.1' => "sw-01\0", '1.2' => "core\0\0", '1.3' => "sw-01\n");
+  $info->{store}{fdp_id} = {%short};
+  my $names = $info->fdp_id();
+  is($names->{'1.1'}, 'sw-01', 'fdp_id__five_letters_and_a_null__is_a_name');
+  is($names->{'1.2'}, 'core', 'fdp_id__four_letters_and_nulls__is_a_name');
+  is($names->{'1.3'}, 'sw-01',
+    'fdp_id__five_letters_and_a_line_feed__is_a_name');
+}
+
 sub fdp_run : Tests(3) {
   my $test = shift;
 
