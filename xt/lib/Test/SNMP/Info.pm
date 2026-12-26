@@ -1152,6 +1152,19 @@ SKIP: {
   }
 }
 
+sub munge_counter64__big_int : Tests(5) {
+  local $SNMP::Info::BIGINT = 1;
+
+  my $largest = '18446744073709551615';
+  is(SNMP::Info::munge_counter64($largest),
+    $largest, 'munge_counter64__largest_counter__is_kept');
+  is(SNMP::Info::munge_counter64('0'), '0', 'munge_counter64__zero__is_kept');
+  foreach my $value ('1e5', 'text', '1' x 21) {
+    ok(SNMP::Info::munge_counter64($value)->is_nan,
+      "munge_counter64__${value}__is_not_a_number");
+  }
+}
+
 sub munge_i_up : Tests(4) {
   my $test = shift;
 
