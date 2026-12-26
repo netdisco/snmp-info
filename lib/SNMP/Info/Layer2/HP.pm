@@ -534,25 +534,33 @@ sub set_i_vlan {
             # store current untagged VLAN to remove it from the port list later
             my $old_untagged = $qb_i_vlan->{$iid};
 
+            # The whole list of the old VLAN is written back, so stop here
+            # when it was not read. A tagged-only port has no old VLAN.
+            my $has_old_vlan
+                = ( defined $old_untagged and $old_untagged =~ /^\d+$/ );
+            if ( $has_old_vlan and !ref $qb_v_egress->{$old_untagged} ) {
+                $hp->error_throw(
+                    "Cannot read the member ports of VLAN $old_untagged, no change.");
+                return;
+            }
+
             # set new untagged / native VLAN
             $rv = $hp->set_qb_i_vlan($vlan, $iid);
 
             # If change is successful, the old native VLAN will now be a tagged VLAN on the port. This is generally not what we want.
             # We'll have to remove this VLAN from the "egress list" on the port.
-            if (defined $rv and $old_untagged != $vlan) {
-                if (defined $old_untagged and defined $qb_v_egress and scalar($qb_v_egress->{$vlan})){
+            if (defined $rv and $has_old_vlan and $old_untagged != $vlan) {
 
-                    # First, get the egress list of the old native VLAN (arrayref structure)
-                    my $egressports = $qb_v_egress->{$old_untagged};
+                # First, get the egress list of the old native VLAN (arrayref structure)
+                my $egressports = $qb_v_egress->{$old_untagged};
 
-                    # Since arrays are zero-based, we have to change the element at Index - 1
-                    $egressports->[$iid-1] = "0";
+                # Since arrays are zero-based, we have to change the element at Index - 1
+                $egressports->[$iid-1] = "0";
 
-                    # After changing, pack the array into a binary structure (expected by set_qb_v_egress) and set the new value on the device.
-                    my $new_egresslist = pack("B*", join('', @$egressports));
+                # After changing, pack the array into a binary structure (expected by set_qb_v_egress) and set the new value on the device.
+                my $new_egresslist = pack("B*", join('', @$egressports));
 
-                    $rv = $hp->set_qb_v_egress($new_egresslist, $old_untagged);
-                }
+                $rv = $hp->set_qb_v_egress($new_egresslist, $old_untagged);
             }
         } else {
             $hp->error_throw(sprintf("Requested VLAN %s doesn't seem to exist on device...", $vlan));
