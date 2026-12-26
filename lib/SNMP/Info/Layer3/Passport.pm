@@ -544,12 +544,13 @@ sub root_ip {
     my $router_ip       = $passport->router_ip();
     my $sonmp_topo_port = $passport->sonmp_topo_port();
     my $sonmp_topo_ip   = $passport->sonmp_topo_ip();
+    my $answers         = $passport->_root_ip_prober();
 
     # Only 8600 and 1600 have CLIP or Management Virtual IP
     if ( defined $model and $model =~ /^8[86]|16|VSP/ ) {
 
         # Return CLIP (CircuitLess IP)
-        foreach my $iid ( keys %$rc_ip_type ) {
+        foreach my $iid ( sort keys %$rc_ip_type ) {
             my $ip_type = $rc_ip_type->{$iid};
             next
                 unless ( ( defined $ip_type )
@@ -557,12 +558,12 @@ sub root_ip {
             my $ip = $rc_ip_addr->{$iid};
             next unless defined $ip;
 
-            return $ip if $passport->snmp_connect_ip($ip);
+            return $ip if $answers->($ip);
         }
 
         # Return Management Virtual IP address
         if ( ( defined $virt_ip ) and ( $virt_ip ne '0.0.0.0' ) ) {
-            return $virt_ip if $passport->snmp_connect_ip($virt_ip);
+            return $virt_ip if $answers->($virt_ip);
         }
     }
 
@@ -571,19 +572,19 @@ sub root_ip {
         foreach my $iid ( keys %$rc_ip_addr ) {
             my $ip = $rc_ip_addr->{$iid};
             next unless $router_ip eq $ip;
-            return $router_ip if $passport->snmp_connect_ip($router_ip);
+            return $router_ip if $answers->($router_ip);
         }
     }
 
     # Otherwise Return SONMP Advertised IP Address
-    foreach my $entry ( keys %$sonmp_topo_port ) {
+    foreach my $entry ( sort keys %$sonmp_topo_port ) {
         my $port = $sonmp_topo_port->{$entry};
         next unless $port == 0;
         my $ip = $sonmp_topo_ip->{$entry};
         return $ip
             if (( defined $ip )
             and ( $ip ne '0.0.0.0' )
-            and ( $passport->snmp_connect_ip($ip) ) );
+            and ( $answers->($ip) ) );
     }
     return;
 }
@@ -1270,6 +1271,8 @@ Returns (C<rcChasSerialNumber>)
 Returns the primary IP used to communicate with the device.  Returns the first
 found:  CLIP (CircuitLess IP), Management Virtual IP (C<rcSysVirtualIpAddr>),
 OSPF Router ID (C<ospfRouterId>), SONMP Advertised IP Address.
+
+Tries each address with an SNMP GET. See L<SNMP::Info/RootIpProbes>.
 
 =back
 

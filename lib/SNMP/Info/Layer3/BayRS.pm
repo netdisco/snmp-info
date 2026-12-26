@@ -732,16 +732,17 @@ sub root_ip {
 
     my $ip_index = $bayrs->ip_index();
     my $ip_table = $bayrs->ip_table();
+    my $answers  = $bayrs->_root_ip_prober();
 
     # Check for CLIP
-    foreach my $entry ( keys %$ip_index ) {
+    foreach my $entry ( sort keys %$ip_index ) {
         my $idx = $ip_index->{$entry};
         next unless $idx == 0;
         my $clip = $ip_table->{$entry};
         next
             unless ( ( defined $clip )
             and ( $clip ne '0.0.0.0' )
-            and ( $bayrs->snmp_connect_ip($clip) ) );
+            and ( $answers->($clip) ) );
         print " SNMP::Layer3::BayRS::root_ip() using $clip\n"
             if $bayrs->debug();
         return $clip;
@@ -751,7 +752,7 @@ sub root_ip {
     my $ospf_ip = $bayrs->ospf_rtr_id();
     if (    ( defined $ospf_ip )
         and ( $ospf_ip ne '0.0.0.0' )
-        and ( $bayrs->snmp_connect_ip($ospf_ip) ) )
+        and ( $answers->($ospf_ip) ) )
     {
         print " SNMP::Layer3::BayRS::root_ip() using $ospf_ip\n"
             if $bayrs->debug();
@@ -1477,6 +1478,8 @@ Returns the primary IP used to communicate with the router.
 
 Returns the first found:  CLIP (CircuitLess IP), (C<wfOspfRouterId>), or
 undefined.
+
+Tries each address with an SNMP GET. See L<SNMP::Info/RootIpProbes>.
 
 =back
 

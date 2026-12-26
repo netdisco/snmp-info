@@ -25,7 +25,8 @@ use NetAddr::IP::Lite ':lower';
 our
     ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG, %SPEED_MAP,
      $NOSUCH, $BIGINT, $REPEATERS,
-     $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES);
+     $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES,
+     $ROOT_IP_PROBES);
 
 $VERSION = '3.985008';
 
@@ -1449,6 +1450,7 @@ as in the example below and SYNOPSIS, to catch syntax errors.
                            'BulkWalk'          => 1,
                            'BulkRepeaters'     => 20,
                            'LoopDetect'        => 1,
+                           'RootIpProbes'      => 10,
                            'IgnoreNetSNMPConf' => 1,
                            'DestHost'          => 'myrouter',
                            'Community'         => 'public',
@@ -1579,6 +1581,18 @@ Any other value is treated as C<'partial'>.
 
 (default C<'partial'>. Callers that rewrite stored data from a table should
 set C<'undef'> rather than rely on the default.)
+
+=item RootIpProbes
+
+How many addresses C<root_ip()> tries before it gives up. It reads candidate
+addresses from the device and sends each an SNMP GET with the community of
+this object, SNMPv1 or v2c included, so a device chooses where the community
+is sent. Each address that does not answer costs the session's default timeout
+and retries.
+
+Set to C<0> to try every address.
+
+(default 10)
 
 =item IgnoreNetSNMPConf
 
@@ -1731,7 +1745,7 @@ sub new {
         delete $sess_args{IncompleteWalk};
     }
 
-    foreach my $option (qw(BulkOrderCheck BulkBackoff)) {
+    foreach my $option (qw(BulkOrderCheck BulkBackoff RootIpProbes)) {
         next unless defined $args{$option};
         $new_obj->{$option} = $args{$option};
         delete $sess_args{$option};
@@ -1864,6 +1878,7 @@ sub update {
     delete $sess_args{IncompleteWalk};
     delete $sess_args{BulkOrderCheck};
     delete $sess_args{BulkBackoff};
+    delete $sess_args{RootIpProbes};
     delete $sess_args{IgnoreNetSNMPConf};
     delete $sess_args{BigInt};
     delete $sess_args{MibDirs};
@@ -2598,6 +2613,23 @@ sub bulk_backoff {
     return ( defined $self->{BulkBackoff} and !$self->{BulkBackoff} )
         ? 0
         : 1;
+}
+
+=item $info->root_ip_probes([number])
+
+Returns how many addresses C<root_ip()> tries, C<$ROOT_IP_PROBES> when unset
+or not a whole number. Optionally sets it. C<0> is no limit. See the
+C<RootIpProbes> constructor option.
+
+=cut
+
+sub root_ip_probes {
+    my $self   = shift;
+    my $probes = shift;
+
+    $self->{RootIpProbes} = $probes if defined $probes;
+    my $set = $self->{RootIpProbes};
+    return ( defined $set and $set =~ /\A[0-9]+\z/ ) ? $set : $ROOT_IP_PROBES;
 }
 
 =item $info->incomplete_walk(['partial'|'undef'])
@@ -3449,6 +3481,7 @@ sub specify {
     $sub_obj->{walk_target}    = $self->{walk_target};
     $sub_obj->{BulkOrderCheck} = $self->{BulkOrderCheck};
     $sub_obj->{BulkBackoff}    = $self->{BulkBackoff};
+    $sub_obj->{RootIpProbes}   = $self->{RootIpProbes};
 
     $self->debug()
         and print "SNMP::Info::specify() - Changed Class to $device_type.\n";
@@ -4924,6 +4957,15 @@ more info.  Can change by passing L</BulkRepeaters> option in new()
 =cut
 
 $REPEATERS = 20;
+
+=item $ROOT_IP_PROBES
+
+Default 10.  How many addresses C<root_ip()> tries.  Can change by passing
+L</RootIpProbes> option in new()
+
+=cut
+
+$ROOT_IP_PROBES = 10;
 
 =item $BACKOFF_FLOOR
 
@@ -6848,6 +6890,37 @@ sub snmp_connect_ip {
     }
 
     return 1;
+}
+
+=item $info->_root_ip_prober()
+
+Returns a sub for one C<root_ip()> call. Given an address, it returns whether
+the address answers SNMP. It tries each address once, and none after
+C<root_ip_probes()> of them. Anything but an IP address, and the unspecified
+and loopback addresses of IPv4, are not tried.
+
+=cut
+
+sub _root_ip_prober {
+    my $self  = shift;
+    my $limit = $self->root_ip_probes();
+    my ( %tried, $stopped );
+
+    return sub {
+        my $ip = shift;
+        return 0 unless defined $ip and length $ip <= 45;
+        return 0 unless $ip =~ /\A(?:[0-9]+(?:\.[0-9]+){3}|[0-9a-f.]*:[0-9a-f:.]*)\z/i;
+        return 0 if $ip eq '0.0.0.0' or $ip =~ /^127\./ or $tried{$ip};
+
+        if ( $limit and keys %tried >= $limit ) {
+            $self->error_throw( "root_ip() stopped after $limit addresses "
+                    . "did not answer. Set RootIpProbes to try more." )
+                unless $stopped++;
+            return 0;
+        }
+        $tried{$ip} = 1;
+        return ( eval { $self->snmp_connect_ip($ip) } ? 1 : 0 );
+    };
 }
 
 =item modify_port_list(portlist,offset,replacement)

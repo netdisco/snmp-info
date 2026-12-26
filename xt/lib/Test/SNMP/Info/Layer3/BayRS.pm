@@ -95,4 +95,37 @@ sub os_ver : Tests(3) {
     q(No description returns undef OS version));
 }
 
+sub root_ip : Tests(5) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'root_ip');
+  my $prime = sub {
+    my %rows = @_;
+    $info->{"_$_"} = 1 foreach keys %rows;
+    $info->{store}{$_} = $rows{$_} foreach grep { ref $rows{$_} } keys %rows;
+    $info->{"_$_"} = $rows{$_} foreach grep { !ref $rows{$_} } keys %rows;
+  };
+  $prime->(ospf_rtr_id => '192.0.2.200');
+  my (@sent, $answers);
+  no warnings 'redefine';
+  local *SNMP::Info::ip_index = sub { return {map { $_ => 0 } 10 .. 40} };
+  local *SNMP::Info::ip_table
+    = sub { return {map { $_ => "192.0.2.$_" } 10 .. 40} };
+  local *SNMP::Info::snmp_connect_ip
+    = sub { push @sent, $_[1]; return $_[1] eq $answers };
+
+  $answers = '192.0.2.12';
+  is($info->root_ip(), '192.0.2.12', 'root_ip__one_answers__is_returned');
+
+  ($answers, @sent) = ('none');
+  is($info->root_ip(), undef, 'root_ip__none_answers__is_undef');
+  is(scalar @sent, 10, 'root_ip__none_answers__stops_at_10');
+
+  $info->root_ip_probes(12);
+  @sent = ();
+  $info->root_ip();
+  is(scalar @sent, 12, 'root_ip__limit_raised__is_used');
+}
+
 1;
