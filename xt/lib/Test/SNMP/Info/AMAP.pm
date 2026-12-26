@@ -52,4 +52,39 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub neighbors : Tests(6) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $mac  = '0.1.2.3.4';
+  my $rows = {
+    aipAMAPIpAddr => {
+      "$mac.5.192.0.2.1" => 1, "$mac.5.192.0.2.2" => 1,
+      "$mac.5.0.0.0.0"   => 1, "$mac.9.192.0.2.9" => 1,
+    },
+    aipAMAPLocalPort => {"1.$mac.5.7" => 24, "2.$mac.5.7" => 25},
+    aipAMAPLocalSlot => {"1.$mac.5.7" => 1,  "2.$mac.5.7" => 1},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+
+  cmp_deeply($info->amap_ip(), {
+    "1.$mac.5.7.192.0.2.1" => '192.0.2.1',
+    "1.$mac.5.7.192.0.2.2" => '192.0.2.2',
+    "2.$mac.5.7.192.0.2.1" => '192.0.2.1',
+    "2.$mac.5.7.192.0.2.2" => '192.0.2.2',
+  }, 'amap_ip__two_links_two_addresses__lists_each_pair');
+  is($info->amap_port()->{"2.$mac.5.7.192.0.2.1"},
+    '1/25', 'amap_port__two_links__names_the_local_port');
+  is($info->error(), undef, '... and no error is reported');
+
+  no warnings 'once';
+  local $SNMP::Info::AMAP::MAX_NEIGHBOR_ROWS = 3;
+  is(scalar keys %{$info->amap_ip()}, 3, 'amap_ip__over_the_limit__stops');
+  like($info->error() // '', qr/more than 3 neighbor rows/,
+    '... and reports why');
+  delete $rows->{aipAMAPLocalPort};
+  cmp_deeply($info->amap_ip(), {}, 'amap_ip__no_connections__is_empty');
+}
+
 1;

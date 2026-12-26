@@ -37,9 +37,12 @@ use SNMP::Info;
 @SNMP::Info::AMAP::ISA       = qw/SNMP::Info Exporter/;
 @SNMP::Info::AMAP::EXPORT_OK = qw//;
 
-our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
+our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $MAX_NEIGHBOR_ROWS);
 
 $VERSION = '3.985008';
+
+# A neighbor has a row for each of its links and addresses
+$MAX_NEIGHBOR_ROWS = 100_000;
 
 %MIBS = (
   'ALCATEL-IND1-INTERSWITCH-PROTOCOL-MIB' => 'aipAMAPRemDeviceType',
@@ -99,6 +102,11 @@ sub _amap_index {
     my $amap_ip    = $amap->aipAMAPIpAddr()    || {};
     my $amap_rport = $amap->aipAMAPLocalPort() || {};
 
+    my %connections;
+    foreach my $idx ( keys %$amap_rport ) {
+        push @{ $connections{ _conn_table_mac($idx) } }, $idx;
+    }
+
     my %amap_index;
     foreach my $key ( keys %$amap_ip ) {
         my ( $mac, $ip ) = _hosts_table_index($key);
@@ -106,13 +114,15 @@ sub _amap_index {
         next if ( $ip eq '0.0.0.0' );
         next unless $ip;
 
-        foreach my $idx ( keys %$amap_rport ) {
-            my $c_mac = _conn_table_mac($idx);
-
-            if ( $mac eq $c_mac ) {
-                my $index = "$idx.$ip";
-                $amap_index{$index} = $index;
+        foreach my $idx ( @{ $connections{$mac} || [] } ) {
+            if ( keys %amap_index >= $MAX_NEIGHBOR_ROWS ) {
+                $amap->error_throw( "SNMP::Info::AMAP: more than "
+                        . "$MAX_NEIGHBOR_ROWS neighbor rows, the rest are "
+                        . "not listed." );
+                return \%amap_index;
             }
+            my $index = "$idx.$ip";
+            $amap_index{$index} = $index;
         }
     }
     return \%amap_index;
