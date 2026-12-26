@@ -497,6 +497,32 @@ sub device_type : Tests(+12) {
   # We will test each specific subclass, so no need to check that logic here
 }
 
+sub device_type__docsis_description : Tests(5) {
+  my $test  = shift;
+  my $info  = $test->{info};
+  my $modem = '<<HW_REV: 1.0; VENDOR: Acme; Inc; BOOTR: 2.1; '
+    . 'SW_REV: 3.2; MODEL: CM100>>';
+  my %cases = (
+    "Cable Modem $modem" => 'SNMP::Info::DocsisCM',
+    "<<HW_REV: \n$modem" => 'SNMP::Info::DocsisCM',
+    lc $modem            => 'SNMP::Info::DocsisCM',
+    '<<HW_REV: 1.0; VENDOR: Acme; MODEL: CM100>>' => 'SNMP::Info::Layer2',
+  );
+  my $classify = sub {
+    $info->clear_cache();
+    $info->cache({'_layers' => 2, '_description' => shift, '_id' => '.1.3'});
+    return $info->device_type();
+  };
+  foreach my $descr (sort keys %cases) {
+    is($classify->($descr), $cases{$descr},
+      "device_type__docsis_fields__$cases{$descr}");
+  }
+
+  my $long = '<<HW_REV: ' . '; VENDOR: ; BOOTR: ; SW_REV: ; MODEL: ' x 400;
+  ok($test->finishes_within(5, sub { $classify->($long) }),
+    'device_type__long_description__finishes');
+}
+
 sub error : Tests(7) {
   my $test = shift;
 

@@ -3185,7 +3185,9 @@ sub device_type {
         # Generic DOCSIS Cable Modem override
         # If sysDescr follows the DOCSIS standard
         $objtype = 'SNMP::Info::DocsisCM'
-            if ( $desc =~ /<<HW_REV: .*; VENDOR: .*; BOOTR: .*; SW_REV: .*; MODEL: .*>>/i);
+            if ( $desc =~ /\A(?>.*?<<HW_REV:[ ])(?>.*?;[ ]VENDOR:[ ])
+                (?>.*?;[ ]BOOTR:[ ])(?>.*?;[ ]SW_REV:[ ])
+                (?>.*?;[ ]MODEL:[ ]).*>>/ix );
 
         # Generic device classification based upon sysObjectID
         if (    ( $objtype eq 'SNMP::Info::Layer2' )
