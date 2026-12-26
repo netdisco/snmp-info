@@ -40,7 +40,7 @@ use SNMP::Info;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::MIBS,

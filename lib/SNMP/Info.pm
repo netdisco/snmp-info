@@ -29,7 +29,7 @@ our
      $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES,
      $ROOT_IP_PROBES);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 =head1 NAME
 
@@ -37,7 +37,7 @@ SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 =head1 VERSION
 
-SNMP::Info - Version 3.985008
+SNMP::Info - Version 3.986000
 
 =head1 AUTHOR
 
