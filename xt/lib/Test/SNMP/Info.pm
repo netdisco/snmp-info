@@ -1162,6 +1162,17 @@ sub munge_i_up : Tests(4) {
   is(SNMP::Info::munge_i_up(7), 'lowerLayerDown', 'Lower layer down status');
 }
 
+sub munge_port_list__length : Tests(4) {
+  is_deeply(SNMP::Info::munge_port_list("\x00\x81"),
+    [split //, '0000000010000001'], 'munge_port_list__is_one_item_per_port');
+  is_deeply(SNMP::Info::munge_port_list(''),
+    [], 'munge_port_list__empty__is_an_empty_list');
+  is(scalar @{SNMP::Info::munge_port_list("\x00" x 4096)},
+    32_768, 'munge_port_list__4096_octets__is_read');
+  is(SNMP::Info::munge_port_list("\x00" x 4097),
+    undef, 'munge_port_list__over_4096_octets__is_undef');
+}
+
 sub munge_port_list : Tests(6) {
   my $test = shift;
 
