@@ -60,6 +60,57 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub serial__stack_without_serial : Tests(3) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $calls  = 0;
+  my $serial = \&SNMP::Info::Layer3::Foundry::serial;
+  no warnings 'redefine';
+  local *SNMP::Info::Layer3::Foundry::serial = sub {
+    die "serial() called itself\n" if ++$calls > 5;
+    return $serial->(@_);
+  };
+  local *SNMP::Info::Layer3::Foundry::brcd_e_index
+    = sub { return {0 => 0, 1 => 1} };
+
+  is(scalar(eval { $info->serial() // 'none' }),
+    'none', 'serial__no_serial_served__is_undef');
+  $calls = 0;
+  cmp_deeply(scalar(eval { $info->brcd_e_serial() }),
+    {0 => undef}, 'brcd_e_serial__no_serial_served__is_undef');
+
+  $calls = 0;
+  local *SNMP::Info::Layer3::Foundry::ch_serial = sub { return 'CH1' };
+  cmp_deeply(scalar(eval { $info->brcd_e_serial() }),
+    {0 => 'CH1'}, 'brcd_e_serial__chassis_serial__is_the_stack_serial');
+}
+
+sub set_i_vlan__parameters : Tests(10) {
+  my $test = shift;
+  my $info = $test->{info};
+  $test->_prime_vlan_data();
+
+  my @sets;
+  $info->{sess}->mock('set', sub { push @sets, $_[1]; die "sent\n" });
+
+  my %invalid = (
+    'vlan_with_a_dot' => ['20.5', 1],
+    'vlan_name'       => ['ACCESS', 1],
+    'vlan_missing'    => [undef, 1],
+    'port_name'       => [20, '1/1/1'],
+  );
+  foreach my $case (sort keys %invalid) {
+    eval { $info->set_i_vlan(@{$invalid{$case}}) };
+    cmp_deeply(\@sets, [], "set_i_vlan__${case}__sets_nothing");
+    like($info->error() // '', qr/must be numbers/, '... and reports why');
+  }
+
+  eval { $info->set_i_vlan(20, 1) };
+  is(scalar @sets, 1, 'set_i_vlan__numbers__are_sent');
+  like($sets[0] // '', qr/[.]20[.]1$/, '... as the row of that VLAN and port');
+}
+
 sub _prime_vlan_data {
   my $test = shift;
   my $info = $test->{info};
