@@ -92,7 +92,22 @@ sub vendor {
 }
 
 sub os {
-    return 'IOS';
+    return 'ros';
+}
+
+# Chassis entPhysicalModelName (ENTITY-MIB), the orderable model
+sub model {
+    my $c1300 = shift;
+
+    my $e_class = $c1300->e_class() || {};
+    my $e_model = $c1300->e_model() || {};
+
+    foreach my $iid ( sort keys %$e_class ) {
+        next unless ( $e_class->{$iid} || '' ) eq 'chassis';
+        return $e_model->{$iid}
+            if defined $e_model->{$iid} and $e_model->{$iid} =~ /\S/;
+    }
+    return $c1300->SUPER::model();
 }
 
 1;
@@ -100,7 +115,8 @@ __END__
 
 =head1 NAME
 
-SNMP::Info::Layer3::C1300 - SNMP Interface to Cisco Catalyst 1300 switches
+SNMP::Info::Layer3::C1300 - SNMP Interface to Cisco Catalyst 1200, 1300 and
+1300X switches
 
 =head1 AUTHOR
 
@@ -124,7 +140,7 @@ Bill Fenner
 
 =head1 DESCRIPTION
 
-Subclass for Cisco Catalyst 1300 switches
+Subclass for Cisco Catalyst 1200, 1300 and 1300X switches
 
 =head2 Inherited Classes
 
@@ -166,13 +182,13 @@ Returns 'Cisco'
 
 =item $C1300->model()
 
-Tries to reference $C1300->id() to one of the product MIBs listed above
-
-Removes the Cisco prefix from the name for readability.
+Returns the chassis model name from C<entPhysicalModelName>, such as
+C<C1300-48T-4X>. Without one, references $C1300->id() to one of the product
+MIBs listed above and removes the Cisco prefix from the name.
 
 =item $C1300->os()
 
-Returns 'IOS'
+Returns 'ros'
 
 =item $C1300->os_ver()
 
