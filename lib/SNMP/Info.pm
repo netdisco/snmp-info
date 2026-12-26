@@ -5536,6 +5536,12 @@ sub error_throw {
     my $error = shift;
 
     return unless defined $error;
+
+    # Names read from a device keep the message on one line
+    my $line_ends = q{};
+    $line_ends .= "\n" while $error =~ s/\n\z//;
+    $error =~ s/([[:cntrl:]])/sprintf '\\x{%02x}', ord $1/ge;
+    $error .= $line_ends;
     $self->{error} = $error;
 
     if ( $self->debug() ) {
