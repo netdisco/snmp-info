@@ -285,6 +285,110 @@ sub _prime_setter_session {
   return $sess;
 }
 
+sub private_check_forbidden_ports : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $test->mock_session->{Data}{'RAPID-CITY::rcVlanNotAllowToJoin'}
+    = {10 => _port_list(3, 12)};
+
+  ok(!$info->_check_forbidden_ports(10, 3),
+    'check_forbidden_ports__listed_port__is_refused');
+  like($info->error(), qr/IfIndex: 3 in forbidden list for VLAN: 10/,
+    '... and the error names the port and VLAN');
+  ok($info->_check_forbidden_ports(10, 4),
+    'check_forbidden_ports__other_port__is_allowed');
+  ok($info->_check_forbidden_ports(20, 3),
+    'check_forbidden_ports__vlan_without_a_list__is_allowed');
+}
+
+sub _capture_sets {
+  my $test = shift;
+
+  my @sets;
+  $test->{info}{sess}->mock('set', sub {
+    my ($session, $oid, $value) = @_;
+    if (ref $oid) {
+      push @sets, map { [@{$_}[0 .. 2]] } @{$oid};
+      return 1;
+    }
+    my ($leaf, $iid) = split /[.]/, SNMP::translateObj($oid), 2;
+    push @sets, [$leaf, $iid, $value];
+    return 1;
+  });
+  return \@sets;
+}
+
+sub _serve_vlans {
+  my ($test, $members) = @_;
+
+  $test->{info}{sess}{Data} = {
+    'IF-MIB::ifIndex'                       => {3 => 3, 4 => 4},
+    'RAPID-CITY::rcVlanId'                  => {10 => 10, 20 => 20},
+    'RAPID-CITY::rcVlanPortMembers'         => $members,
+    'RAPID-CITY::rcVlanNotAllowToJoin'
+      => {10 => _port_list(), 20 => _port_list()},
+    'RAPID-CITY::rcVlanPortDefaultVlanId'   => {3 => 10, 4 => 10},
+    'RAPID-CITY::rcVlanPortPerformTagging'  => {3 => 2, 4 => 2},
+  };
+  return $test->_capture_sets();
+}
+
+sub vlan_setters__member_list : Tests(11) {
+  my $test = shift;
+  my $info = $test->{info};
+  no warnings 'redefine';
+  local *SNMP::Info::RapidCity::_validate_vlan_param = sub { return 1 };
+  local *SNMP::Info::RapidCity::_rc_i_vlan_tagging
+    = sub { return {3 => 'untagAll'} };
+
+  my $sets = $test->_serve_vlans({10 => _port_list(3, 4), 20 => _port_list()});
+  ok($info->set_i_vlan(20, 3), 'set_i_vlan__both_lists_served__succeeds');
+  cmp_deeply([@{$sets}[0, 1]],
+    [[ignore(), 20, _port_list(3)], [ignore(), 10, _port_list(4)]],
+    'set_i_vlan__both_lists_served__moves_only_the_port');
+
+  my %missing = (10 => {20 => _port_list()}, 20 => {10 => _port_list(3, 4)});
+  foreach my $vlan (sort keys %missing) {
+    $sets = $test->_serve_vlans($missing{$vlan});
+    ok(!$info->set_i_vlan(20, 3), "set_i_vlan__no_list_for_${vlan}__fails");
+    cmp_deeply($sets, [], "set_i_vlan__no_list_for_${vlan}__sets_nothing");
+    like($info->error() // '', qr/member ports of VLAN $vlan/,
+      '... and names the VLAN');
+  }
+
+  $sets = $test->_serve_vlans({10 => _port_list(3, 4)});
+  foreach my $method (qw(set_add_i_vlan_tagged set_remove_i_vlan_tagged)) {
+    $info->$method(20, 3);
+    like($info->error() // '', qr/member ports of VLAN 20/,
+      "${method}__no_member_list__reports_why");
+  }
+  $sets = $test->_serve_vlans({10 => '', 20 => _port_list()});
+  ok($info->set_i_vlan(20, 3), 'set_i_vlan__empty_list_served__succeeds');
+}
+
+sub tagged_vlan_setters : Tests(6) {
+  my $test = shift;
+  my $info = $test->{info};
+  no warnings 'redefine';
+  local *SNMP::Info::RapidCity::_validate_vlan_param = sub { return 1 };
+
+  can_ok($info, 'set_add_i_vlan_tagged', 'set_remove_i_vlan_tagged');
+  my $lists = {10 => _port_list(3, 4), 20 => _port_list(5)};
+
+  my $sets = $test->_serve_vlans($lists);
+  ok($info->set_add_i_vlan_tagged(20, 3), 'set_add_i_vlan_tagged__succeeds');
+  cmp_deeply($sets, [['rcVlanPortMembers', 20, _port_list(3, 5)]],
+    'set_add_i_vlan_tagged__adds_the_port_to_the_list_it_read');
+
+  $sets = $test->_serve_vlans($lists);
+  ok($info->set_remove_i_vlan_tagged(10, 3),
+    'set_remove_i_vlan_tagged__succeeds');
+  cmp_deeply($sets, [['rcVlanPortMembers', 10, _port_list(4)]],
+    'set_remove_i_vlan_tagged__removes_the_port_from_the_list_it_read');
+  is($info->error(), undef, '... and no error is reported');
+}
+
 sub set_i_speed_admin : Tests(7) {
   my $test = shift;
 
