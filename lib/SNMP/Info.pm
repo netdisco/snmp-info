@@ -756,6 +756,12 @@ Subclass for Nortel 222x series wireless access points.
 
 See documentation in L<SNMP::Info::Layer2::NAP222x> for details.
 
+=item SNMP::Info::Layer2::MikrotikSwOS
+
+Subclass for supported MikroTik CSS106, CSS326 and CSS610 switches running SwOS.
+
+See documentation in L<SNMP::Info::Layer2::MikrotikSwOS> for details.
+
 =item SNMP::Info::Layer2::Netgear
 
 Subclass for Netgear switches
@@ -2810,6 +2816,11 @@ sub device_type {
         print "SNMP::Info $VERSION\n";
         print "SNMP::Info::device_type() layers:$layers id:$id sysDescr:\"$desc\"\n";
     }
+
+    # These SwOS switches report the generic MikroTik OID without sysServices.
+    return 'SNMP::Info::Layer2::MikrotikSwOS'
+        if $soid =~ /\A\.?1\.3\.6\.1\.4\.1\.14988\.2\z/
+        && $desc =~ /\A(?:CSS106-1G-4P-1S|CSS326-24G-2S\+|CSS610-8P-2S\+)\s+SwOS\s+v?\d[^\s]*\s*\z/i;
 
     # Ruckus access points use a generic sysDescr and may not implement
     # sysServices, so identify their registered product OIDs directly.
