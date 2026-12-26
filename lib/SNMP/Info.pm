@@ -5444,6 +5444,45 @@ sub munge_null {
     return $text;
 }
 
+=item _valid_oid(value)
+
+Returns true when the value is a numeric OID within the SMIv2 limits: 1 to 128
+sub-identifiers, the numbers between the dots, each at most 4294967295. A
+leading dot is optional.
+
+=cut
+
+# RFC 2578 section 3.5 sets both limits
+sub _valid_oid {
+    my $value = shift;
+
+    return 0 unless defined $value;
+    return 0 unless $value =~ /\A\.?([0-9]+(?:\.[0-9]+){0,127})\z/;
+    return !grep { $_ > 4_294_967_295 } split /\./, $1;
+}
+
+=item _translate_oid(value)
+
+Translates an OID to its MIB name, or a MIB name to its OID, like
+C<SNMP::translateObj>. Use it for values read from a device. Returns undef
+for a value that does not translate, and for anything other than an OID that
+passes C<_valid_oid> or a name of at most 127 characters with no module or
+instance.
+
+=cut
+
+sub _translate_oid {
+    my $value = shift;
+    my $translated;
+
+    if ( _valid_oid($value)
+        or ( defined $value and $value =~ /\A[A-Za-z][A-Za-z0-9_-]{0,126}\z/ ) )
+    {
+        $translated = SNMP::translateObj($value);
+    }
+    return $translated;
+}
+
 =item munge_e_type()
 
 Takes an OID and return the object name if the right MIB is loaded.
@@ -5455,7 +5494,7 @@ sub munge_e_type {
     return unless $oid;
     return $oid if $oid =~ m/^\.0/;
 
-    my $name = &SNMP::translateObj($oid);
+    my $name = _translate_oid($oid);
     return $name if defined($name);
     return $oid;
 }
@@ -5843,6 +5882,13 @@ sub _set {
             $oid =~ s/_/-/g;
         }
 
+        my $numeric_oid
+            = $oid =~ /^\.?\d/ ? $oid : SNMP::translateObj($oid);
+        return
+            if length $list_iid
+            and !$self->_valid_instance( "_set($list_attr)",
+            defined $numeric_oid ? $numeric_oid : '0', $list_iid );
+
         $var_list->[0] = $oid;
 
         $self->debug()
@@ -5903,6 +5949,7 @@ sub _make_setter {
 
         my $sess = $self->session();
         return unless defined $sess;
+        return unless $self->_valid_instance( $method, $set_oid, $iid );
 
         $set_oid .= "$iid";
 
@@ -6057,6 +6104,11 @@ sub _load_attr {
             return;
         }
 
+        return
+            if defined $partial
+            and length $partial
+            and !$self->_valid_instance( $method, $oid, $partial );
+
         # So devices speaking SNMP v.1 are not supposed to give out
         # data from SNMP2, but most do.  Net-SNMP, being very precise
         # will tell you that the SNMP OID doesn't exist for the device.
@@ -6091,6 +6143,26 @@ sub _load_attr {
         $self->_walk_rows($w);
         return $self->_walk_finish($w);
     }
+}
+
+=item $info->_valid_instance(method,oid,iid)
+
+Returns true when the instance id is dotted decimal and, appended to the
+numeric OID, still passes C<_valid_oid>. Otherwise throws an error and returns
+false.
+
+=cut
+
+sub _valid_instance {
+    my ( $self, $method, $oid, $iid ) = @_;
+
+    ( my $instance = $iid ) =~ s/^\.//;
+    return 1 if _valid_oid("$oid.$instance");
+
+    $self->error_throw( "SNMP::Info::$method: not a valid instance. Pass "
+            . "numbers separated by dots, few enough that the whole OID has "
+            . "at most 128 numbers." );
+    return 0;
 }
 
 =item $info->_walk_setup(\%w)

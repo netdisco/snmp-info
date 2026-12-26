@@ -127,7 +127,7 @@ sub model {
     } elsif ($entity =~ /^(3|chassis)$/) {
         return $entname->{2};
     } else {
-        return &SNMP::translateObj($id) || $id;
+        return SNMP::Info::_translate_oid($id) || $id;
     }
 }
 

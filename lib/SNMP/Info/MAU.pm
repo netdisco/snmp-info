@@ -123,7 +123,7 @@ sub mau_i_speed_admin {
         next unless defined $iid;
 
         my $type_adminoid = $mau_type_admin->{$mau_port};
-        my $type_admin    = &SNMP::translateObj($type_adminoid);
+        my $type_admin    = SNMP::Info::_translate_oid($type_adminoid);
         next unless defined $type_admin;
 
         if ( $type_adminoid eq '.0.0' ) {
@@ -150,7 +150,7 @@ sub mau_i_duplex {
         next unless defined $iid;
 
         my $linkoid = $mau_link->{$mau_port};
-        my $link    = &SNMP::translateObj($linkoid);
+        my $link    = SNMP::Info::_translate_oid($linkoid);
         next unless defined $link;
 
         my $duplex = undef;
@@ -201,7 +201,7 @@ sub mau_i_duplex_admin {
         }
 
         my $type_adminoid = $mau_type_admin->{$mau_port};
-        my $type_admin    = &SNMP::translateObj($type_adminoid);
+        my $type_admin    = SNMP::Info::_translate_oid($type_adminoid);
         next unless defined $type_admin;
 
         my $duplex = undef;
@@ -294,7 +294,7 @@ sub mau_set_i_speed_admin {
     my $myduplex;
 
     my $i_mau_def_type
-        = &SNMP::translateObj( $mau->mau_type_admin($key)->{ $key } );
+        = SNMP::Info::_translate_oid( $mau->mau_type_admin($key)->{ $key } );
 
     if ( $i_mau_def_type =~ /^dot3MauType.*Base.*(..)$/
         && ( $1 eq "HD" or $1 eq "FD" ) )
@@ -352,7 +352,7 @@ sub mau_set_i_duplex_admin {
     my $i_autoneg = $myhash->{$key};
 
     my $i_speed
-        = SNMP::translateObj( $mau->mau_type_admin($key)->{ $key } );
+        = SNMP::Info::_translate_oid( $mau->mau_type_admin($key)->{ $key } );
 
     if ( $i_speed =~ /^dot3MauType(.*)Base/ && $_mau_i_speed_map{$1} ) {
         $i_speed = $1;

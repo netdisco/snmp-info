@@ -126,7 +126,7 @@ sub model {
 
     my $id = $fortinet->id() || '';
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return $id unless defined $model;
 

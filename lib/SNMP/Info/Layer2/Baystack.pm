@@ -132,7 +132,7 @@ sub model {
     my $baystack = shift;
     my $id       = $baystack->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     my $descr = $baystack->description();

@@ -294,7 +294,7 @@ sub model {
     my $ibm   = shift;
     my $id    = $ibm->id();
     my $descr = $ibm->description();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if ( $descr =~ /RackSwitch\s(.*)/ ) {
         return $1;

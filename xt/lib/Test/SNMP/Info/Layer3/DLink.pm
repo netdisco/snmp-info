@@ -143,6 +143,43 @@ sub interfaces : Tests(4) {
   is($test->{info}->interfaces(), undef, 'No data returns undef interfaces');
 }
 
+# The 1210 series reads objects below its own sysObjectID.
+sub id_based_requests : Tests(12) {
+  my $test = shift;
+  my $sess = $test->mock_session;
+  my $base = '.1.3.6.1.4.1.171.10.76';
+  my %suffix = (
+    serial          => '.1.30.0',
+    fwver           => '.1.3.0',
+    hwver           => '.1.2.0',
+    stp_i_root_port => '.6.1.13.0',
+  );
+
+  my @sent;
+  $sess->mock('get', sub { push @sent, $_[1]; return 'VALUE' });
+  no warnings 'redefine';
+  local *SNMP::Info::Layer3::DLink::model = sub { return 'DGS-1210-10' };
+
+  foreach my $method (sort keys %suffix) {
+    my %case = (
+      'short_id'       => [$base,            ["$base$suffix{$method}"]],
+      'id_128_numbers' => [$base . '.7' x 119, []],
+      'id_is_a_name'   => ['sysDescr.1210',  []],
+    );
+    foreach my $name (sort keys %case) {
+      my ($id, $expected) = @{$case{$name}};
+      $test->{info}->clear_cache();
+      $test->{info}->cache(
+        {'_id' => $id, '_description' => 'D-Link DGS-1210-10'});
+      @sent = ();
+      $test->{info}->$method();
+      cmp_deeply([grep { !ref and /1210|\Q$base\E/ } @sent],
+        $expected, "${method}__${name}__requests_only_valid_oids");
+    }
+  }
+  My::Test::Class::mock_get($sess);
+}
+
 sub _dgs_f_cache {
   my $test = shift;
 

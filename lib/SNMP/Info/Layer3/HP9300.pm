@@ -122,7 +122,7 @@ sub i_duplex {
 sub model {
     my $hp9300 = shift;
     my $id     = $hp9300->id();
-    my $model  = &SNMP::translateObj($id);
+    my $model  = SNMP::Info::_translate_oid($id);
 
     return $id unless defined $model;
 

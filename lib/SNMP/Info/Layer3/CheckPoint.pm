@@ -85,7 +85,7 @@ sub model {
     my $ckp = shift;
     my $id = $ckp->id;
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if (defined $ckp->product_name) {
         return $ckp->product_name;

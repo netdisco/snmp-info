@@ -78,7 +78,7 @@ sub model {
         return;
     }
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     $model =~ s/^etsysOidDev//i;
     $model =~ s/^etsysOidPhy//i;

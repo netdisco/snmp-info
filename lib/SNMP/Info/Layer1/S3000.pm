@@ -96,7 +96,7 @@ sub model {
     my $s3000 = shift;
     my $id    = $s3000->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     $model =~ s/^s3reg-//i;
 

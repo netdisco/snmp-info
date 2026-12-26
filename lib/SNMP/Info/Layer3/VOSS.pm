@@ -99,7 +99,7 @@ sub model {
     my $id   = $voss->id();
     return unless defined $id;
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return defined $model ? $model : $id;
 }
