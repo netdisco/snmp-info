@@ -1163,47 +1163,46 @@ sub e_parent {
 # We also use the controller's knowledge of the APs' MAC and
 # IP addresses to augment the data.
 
+# A station has a row in nUserApBSSID for each of its addresses, indexed by
+# MAC and IP address. Both methods key a station row by that whole index, so
+# every address keeps its own row.
 sub at_paddr {
     my $aruba    = shift;
-    my $user_mac = $aruba->aruba_user_bssid();
-
-    my $ap_ip      = $aruba->aruba_ap_ip();
+    my $user_mac = $aruba->aruba_user_bssid() || {};
+    my $ap_ip    = $aruba->aruba_ap_ip()      || {};
 
     my %at_paddr;
     foreach my $idx ( keys %$user_mac ) {
-	$idx =~ s/(.\d+){4}$//;
-	my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
-	next unless $mac;
-	$at_paddr{$idx} = $mac;
+        my @parts = split( /\./, $idx );
+        next unless @parts >= 6;
+        $at_paddr{$idx}
+            = join( ":", map { sprintf "%02x", $_ } @parts[ 0 .. 5 ] );
     }
 
     foreach my $idx ( keys %$ap_ip ) {
         next if ( $ap_ip->{$idx} eq '0.0.0.0' );
-	my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
-	$at_paddr{$idx} = $mac;
+        my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
+        $at_paddr{$idx} = $mac;
     }
     return \%at_paddr;
 }
 
 sub at_netaddr {
     my $aruba    = shift;
-    my $user_mac = $aruba->aruba_user_bssid();
-
-    my $ap_ip      = $aruba->aruba_ap_ip();
+    my $user_mac = $aruba->aruba_user_bssid() || {};
+    my $ap_ip    = $aruba->aruba_ap_ip()      || {};
 
     my %at_netaddr;
 
     foreach my $idx ( keys %$ap_ip ) {
-	next if ( $ap_ip->{$idx} eq '0.0.0.0' );
-	$at_netaddr{$idx} = $ap_ip->{$idx};
+        next if ( $ap_ip->{$idx} eq '0.0.0.0' );
+        $at_netaddr{$idx} = $ap_ip->{$idx};
     }
     foreach my $idx ( keys %$user_mac ) {
-	my @parts = split( /\./, $idx );
-	my $iid = join( ".", splice( @parts, 0, 6 ) );
-	my $ip = join( ".", @parts );
-	next unless ( $ip =~ /^(\d+\.){3}(\d+)$/ );
-	next if ( $idx eq '0.0.0.0' );
-	$at_netaddr{$iid} = $ip;
+        my @parts = split( /\./, $idx );
+        my $ip    = join( ".", @parts[ 6 .. $#parts ] );
+        next unless ( $ip =~ /^(\d+\.){3}(\d+)$/ );
+        $at_netaddr{$idx} = $ip;
     }
     return \%at_netaddr;
 }
@@ -1807,11 +1806,14 @@ mappings.
 
 =item $aruba->at_paddr()
 
-Adds MAC addresses extracted from the index of C<nUserApBSSID>.
+Adds MAC addresses extracted from the index of C<nUserApBSSID>. A station
+row is keyed by that whole index, MAC and IP address, so a station with
+several addresses has a row for each.
 
 =item $aruba->at_netaddr()
 
-Adds IP addresses extracted from the index of C<nUserApBSSID>.
+Adds IP addresses extracted from the index of C<nUserApBSSID>, keyed as
+C<at_paddr()>.
 
 =back
 
