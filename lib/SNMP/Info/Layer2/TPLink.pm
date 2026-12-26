@@ -395,7 +395,7 @@ sub _tp_vlan_ports {
     my $port_map = $tp->_tp_port_map();
     my %seen;
     foreach my $vlan ( keys %$lists ) {
-        foreach my $port ( _tp_expand_port_list( $lists->{$vlan} ) ) {
+        foreach my $port ( _tp_expand_port_list( $lists->{$vlan}, $port_map ) ) {
             my $iid = $port_map->{$port};
             $seen{$iid}{$vlan} = 1 if defined $iid;
         }
@@ -408,18 +408,27 @@ sub _tp_vlan_ports {
     return \%out;
 }
 
+# A range lists only the ports the switch has, the keys of $port_map
+sub _tp_ports_in_range {
+    my ( $port_map, $prefix, $first, $last ) = @_;
+
+    return grep {
+        /^\Q$prefix\E(\d+)$/ and $1 >= $first and $1 <= $last
+    } keys %$port_map;
+}
+
 sub _tp_expand_port_list {
-    my $list = shift;
+    my ( $list, $port_map ) = @_;
 
     return () unless defined $list;
     my @ports;
     foreach my $token ( split /,/, $list ) {
         $token =~ s/^\s+|\s+$//g;
         if ( $token =~ m{^(\d+/\d+/)(\d+)-(\d+)$} ) {
-            push @ports, map {"$1$_"} $2 .. $3;
+            push @ports, _tp_ports_in_range( $port_map, $1, $2, $3 );
         }
         elsif ( $token =~ /^LAG(\d+)-(\d+)$/ ) {
-            push @ports, map {"LAG$_"} $1 .. $2;
+            push @ports, _tp_ports_in_range( $port_map, 'LAG', $1, $2 );
         }
         elsif ( $token =~ m{^(?:\d+/\d+/\d+|LAG\d+)$} ) {
             push @ports, $token;
