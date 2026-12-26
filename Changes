@@ -1,9 +1,66 @@
-Version 3.985009
+Version 3.986000
+
+  [ENHANCEMENTS]
+
+  * #734 TPLink: expand a VLAN port range to the ports the switch has
+  * #739 DocsisCM: detect the class faster on a long sysDescr
+  * #742 root_ip() tries at most 10 addresses. Set the new RootIpProbes option
+    to change the limit, or to 0 for no limit
+  * #743 Port lists use less memory. One over 4096 octets is undef; raise
+    $SNMP::Info::MAX_PORT_LIST_OCTETS to read it
+  * #744 AMAP: list neighbors faster, up to 100000 rows
+  * #745 Aruba: read VLAN membership with less memory
+  * #746 BayRS: read tagged VLANs faster, and list them in numeric order
+  * #747 CiscoVTP: read VLAN membership with less memory
+  * #748 Juniper: build virtual chassis rows only on a virtual chassis
+  * #749 contrib/util: test_class.pl and make_snmpdata.pl read the community
+    from SNMP_COMMUNITY
+  * #749 contrib/util: test_class.pl and test_class_mocked.pl print control
+    characters as spaces
 
   [BUG FIXES]
 
   * #721 Juniper: resolve pre-ELS PVID collisions using full port VLAN
     membership when untagged membership is missing (follow-up to #581)
+  * #725 RapidCity: set_add_i_vlan_tagged and set_remove_i_vlan_tagged change
+    the given port. The list they wrote was off by one port: check VLAN
+    membership on devices, VOSS included, where they were used
+  * #725 RapidCity: set_i_vlan and set_add_i_vlan_tagged refuse a port that
+    the device forbids in the VLAN
+  * #725 RapidCity: VLAN setters make no change when the current VLAN or its
+    ports cannot be read
+  * #726 HP: set_i_vlan makes no change when it cannot read the old VLAN
+  * #727 Extreme: VLAN setters read the current port lists from the device
+  * #727 Extreme: check the length of an MLAG peer address served as text
+  * #728 Foundry: return no serial, without looping, for a stack that serves
+    none
+  * #728 Foundry: set_i_vlan accepts only a numeric VLAN and ifIndex
+  * #729 C1900: set_i_duplex_admin passes the port to the device
+  * #730 CiscoIPS: keep serial, model and description per device
+  * #731 LLDP: remove control characters from remote port names and
+    descriptions
+  * #731 LLDP: remove control characters from IDs that are names, and return
+    IPv6 IDs as addresses
+  * #732 FDP: remove control characters from neighbor text, and return MAC IDs
+    as addresses
+  * #733 Arista, Juniper: accept context names that contain %
+  * #735 Airespace: match the AP type as plain text in i_ssidlist
+  * #736 Entity: derive a serial without a warning when a row has no
+    description
+  * #737 BigInt: return NaN for a counter that is not 1 to 20 digits
+  * #738 BigInt: return incoming multicast counters as BigInt objects
+  * #740 cache() and the Cache option ignore keys that are not cached data
+  * #741 Error messages show control characters as \x{..}
+  * #750 Aruba: list a VLAN on every SSID that uses it
+  * #751 Aruba: list every address of a wireless station in the ARP methods
+  * #752 C1300: detect Catalyst 1200 and 1300X. os is now ros and model the
+    chassis model name, such as C1300-48T-4X (#598)
+  * #753 TPLink: fw_port returns bridge ports on firmware that numbers
+    dot1dBasePortIfIndex by bridge port, so forwarding entries map to
+    interfaces (#722, @wtrucci)
+  * #754 Check OIDs read from a device before translating them. An instance
+    id passed to a method or setter must be numbers separated by dots
+  * #755 IEEE802dot11: dot11_cur_tx_pwr_mw accepts only power levels 1 to 8
 
 Version 3.985008 (2026-12-15)
 
