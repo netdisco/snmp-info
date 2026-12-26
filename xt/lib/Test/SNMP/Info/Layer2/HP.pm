@@ -56,6 +56,56 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub _capture_sets {
+  my $test = shift;
+
+  my @sets;
+  $test->{info}{sess}->mock('set', sub {
+    my ($session, $oid, $value) = @_;
+    if (ref $oid) {
+      push @sets, map { [@{$_}[0 .. 2]] } @{$oid};
+      return 1;
+    }
+    my ($leaf, $iid) = split /[.]/, SNMP::translateObj($oid), 2;
+    push @sets, [$leaf, $iid, $value];
+    return 1;
+  });
+  return \@sets;
+}
+
+sub set_i_vlan : Tests(8) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'set_i_vlan');
+  my $sets  = $test->_capture_sets();
+  my $prime = sub {
+    @$sets = ();
+    $info->{"_$_"} = 1 foreach qw(qb_i_vlan qb_i_vlan_type qb_v_egress);
+    $info->{store}{qb_i_vlan} = {1 => 10, 2 => 10, 3 => 10};
+    $info->{store}{qb_i_vlan_type} = {3 => 'admitOnlyVlanTagged'};
+    $info->{store}{qb_v_egress} = shift;
+  };
+
+  $prime->({10 => pack('B*', '11'), 20 => pack('B*', '00')});
+  ok($info->set_i_vlan(20, 1), 'set_i_vlan__both_lists_served__succeeds');
+  cmp_deeply($sets,
+    [['dot1qPvid', 1, 20],
+     ['dot1qVlanStaticEgressPorts', 10, pack('B*', '01')]],
+    'set_i_vlan__both_lists_served__removes_only_the_port');
+
+  $prime->({20 => pack('B*', '00')});
+  ok(!$info->set_i_vlan(20, 1), 'set_i_vlan__old_vlan_list_missing__fails');
+  cmp_deeply($sets, [], 'set_i_vlan__old_vlan_list_missing__sets_nothing');
+  like($info->error() // '', qr/member ports of VLAN 10/,
+    '... and reports why');
+
+  $prime->({10 => pack('B*', '11'), 20 => pack('B*', '00')});
+  ok($info->set_i_vlan(20, 3), 'set_i_vlan__tagged_only_port__succeeds');
+  cmp_deeply($sets, [['dot1qPvid', 3, 20]],
+    'set_i_vlan__tagged_only_port__sets_only_the_pvid');
+}
+
 sub os : Tests(2) {
   my $test = shift;
 
