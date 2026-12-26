@@ -1,5 +1,10 @@
 Version 3.985009
 
+  [BUG FIXES]
+
+  * #721 Juniper: resolve pre-ELS PVID collisions using full port VLAN
+    membership when untagged membership is missing (follow-up to #581)
+
 Version 3.985008 (2026-12-15)
 
   [BUG FIXES]
