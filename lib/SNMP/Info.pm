@@ -5307,8 +5307,10 @@ sub munge_counter64 {
     my $counter = shift;
     return          unless defined $counter;
     return $counter unless $BIGINT;
-    my $bigint = Math::BigInt->new($counter);
-    return $bigint;
+
+    # A Counter64 has at most 20 digits
+    return Math::BigInt->bnan() unless $counter =~ /\A[0-9]{1,20}\z/;
+    return Math::BigInt->new($counter);
 }
 
 =item munge_i_up()
