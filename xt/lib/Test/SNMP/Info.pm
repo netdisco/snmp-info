@@ -1121,6 +1121,22 @@ sub munge_bits : Tests(2) {
     '00010110', 'SNMP2 BITS field to ASCII bit string');
 }
 
+sub counters64__big_int : Tests(8) {
+  my $test = shift;
+  my $info = $test->{info};
+  local $SNMP::Info::BIGINT = 1;
+
+  foreach my $kind (qw(octet pkts_ucast pkts_multi pkts_bcast)) {
+    foreach my $direction (qw(in out)) {
+      my $method = "i_${kind}_${direction}64";
+      $info->{"_$method"} = 1;
+      $info->{store}{$method} = {1 => '18446744073709551615'};
+      isa_ok($info->$method()->{1},
+        'Math::BigInt', "${method}__big_int__value");
+    }
+  }
+}
+
 sub munge_counter64 : Tests(4) {
   my $test = shift;
 
