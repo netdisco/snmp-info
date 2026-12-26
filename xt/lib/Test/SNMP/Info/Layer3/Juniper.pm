@@ -642,6 +642,29 @@ sub _set_virtual_chassis {
   return;
 }
 
+sub e_index__virtual_chassis : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $test->_set_virtual_chassis();
+  $info->{store}{jnxContainersWithin} = {1 => 0, 7 => 1, 300 => 0};
+  $info->{store}{jnxVirtualChassisMemberRole}{300} = 'linecard';
+  $info->{_jnxContainersWithin} = 1;
+  my $index = $info->e_index();
+  is($index->{'1.1.0.0'}, '01010000', 'e_index__first_member__has_a_row');
+  is($index->{'7.2.0.0'}, '07020000', 'e_index__second_member__has_a_row');
+  ok(!(grep {/^300[.]|[.]301[.]/} keys %{$index}),
+    'e_index__number_over_255__has_no_member_row');
+
+  $info->{store}{jnxVirtualChassisMemberRole} = {0 => 'backup'};
+  no warnings 'redefine';
+  my $built = 0;
+  local *SNMP::Info::Layer3::Juniper::_e_virtual_index
+    = sub { $built++; return {} };
+  $info->e_index();
+  is($built, 0, 'e_index__no_virtual_chassis__builds_no_member_rows');
+}
+
 sub e_index : Tests(3) {
   my $test = shift;
 

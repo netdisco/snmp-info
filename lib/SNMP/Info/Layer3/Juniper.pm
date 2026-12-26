@@ -510,18 +510,22 @@ sub _e_virtual_index {
     my $containers = $juniper->jnxContainersWithin()         || {};
     my $members    = $juniper->jnxVirtualChassisMemberRole() || {};
 
+    # Both are small numbers: 20 container types and 20 members at most in
+    # the devices seen or documented
+    my @member_ids = grep { $_ <= 255 } keys %$members;
+
     my %v_index;
     foreach my $key ( keys %$containers ) {
-        foreach my $member ( keys %$members ) {
+        foreach my $member ( $key <= 255 ? @member_ids : () ) {
 
             # Virtual chassis members start at zero
-            $member++;
+            my $slot = $member + 1;
 
             # We will be duplicating and eliminating some keys,
             # but this is for the benefit of e_parent()
             my $index = sprintf( "%02d", $key )
-                . sprintf( "%02d", $member ) . "0000";
-            my $iid = "$key\.$member\.0\.0";
+                . sprintf( "%02d", $slot ) . "0000";
+            my $iid = "$key\.$slot\.0\.0";
             $v_index{$iid} = $index;
         }
         unless ( $containers->{$key} ) {
@@ -552,12 +556,12 @@ sub e_index {
 
     my $contents   = $juniper->jnxContentsDescr() || {};
     my $containers = $juniper->jnxContainersDescr() || {};
-    my $virtuals   = $juniper->_e_virtual_index() || {};
     my $is_virtual = $juniper->_e_is_virtual();
 
     # Format into consistent integer format so that numeric sorting works
     my %e_index;
     if ($is_virtual) {
+	my $virtuals = $juniper->_e_virtual_index();
 	foreach my $key ( keys %$virtuals ) {
 	    $e_index{$key} = $virtuals->{$key};
 	}
