@@ -1640,7 +1640,8 @@ also the C<cache()> and C<offline()> methods.
 
 Pass in a HashRef to prime the cache of retrieved data. Useful for creating an
 instance in C<Offline> mode from a previously dumped cache. See also the
-C<cache()> method to retrieve a cache after running actual queries.
+C<cache()> method to retrieve a cache after running actual queries, and for
+the keys that are read.
 
 =item OTHER
 
@@ -1748,7 +1749,7 @@ sub new {
     }
 
     if ( defined $args{Cache} and ref {} eq ref $args{Cache} ) {
-        $new_obj->{$_} = $args{Cache}->{$_} for keys %{$args{Cache}};
+        $new_obj->_prime_cache( $args{Cache} );
         delete $sess_args{Cache};
     }
 
@@ -2507,7 +2508,9 @@ sub offline {
 Returns a HashRef of all cached data in this object. There will be a C<store>
 key for table data and then one key for each leaf.
 
-Optionally sets the cache parameters if passed a HashRef.
+Optionally sets the cache parameters if passed a HashRef in that form. Other
+keys, those that are neither C<store> nor start with an underscore, are
+ignored.
 
 =cut
 
@@ -2516,7 +2519,7 @@ sub cache {
     my $data = shift;
 
     if ( defined $data and ref {} eq ref $data ) {
-        $self->{$_} = $data->{$_} for keys %$data;
+        $self->_prime_cache($data);
     }
 
     my $cache = { store => $self->{store} };
@@ -2526,6 +2529,21 @@ sub cache {
         $cache->{$key} = $self->{$key};
     }
     return $cache;
+}
+
+=item $info->_prime_cache(cache)
+
+Copies the C<store> and the keys that start with an underscore, which is what
+C<cache()> returns, from a HashRef to the object.
+
+=cut
+
+sub _prime_cache {
+    my ( $self, $data ) = @_;
+
+    $self->{$_} = $data->{$_} foreach grep {/^_/} keys %$data;
+    $self->{store} = $data->{store} if ref {} eq ref $data->{store};
+    return;
 }
 
 =item $info->bulkwalk([1|0])

@@ -380,6 +380,38 @@ sub loopdetect : Tests(4) {
     'Loopdetect off');
 }
 
+sub cache__keys : Tests(8) {
+  my $test = shift;
+  my %dump = (
+    _name   => 'Cached Name',
+    store   => {i_name => {1 => 'Port 1'}},
+    Offline => 0,
+    munge   => 'text',
+    globals => {name => 'sysDescr'},
+  );
+  my $info = $test->class->new(AutoSpecify => 0, Offline => 1,
+    Session => $test->mock_session, Cache => {%dump});
+
+  is($info->offline(), 1, 'new__cache_with_an_option_key__keeps_the_option');
+  is($info->name(), 'Cached Name', 'new__cache__primes_scalars');
+  cmp_deeply($info->store(), $dump{store}, 'new__cache__primes_tables');
+
+  $info->clear_cache();
+  my $cache = $info->cache({%dump});
+  is($info->offline(), 1, 'cache__option_key__keeps_the_option');
+  is($info->name(), 'Cached Name', 'cache__other_keys__leave_the_object_alone');
+  cmp_deeply($cache, {_name => 'Cached Name', store => $dump{store}},
+    'cache__returns_what_it_kept');
+
+  $info->cache({store => 'text'});
+  cmp_deeply($info->store(), $dump{store},
+    'cache__store_is_not_a_hash__is_not_used');
+  my $copy = $test->class->new(AutoSpecify => 0, Offline => 1,
+    Session => $test->mock_session, Cache => $info->cache());
+  cmp_deeply($copy->cache(), $info->cache(),
+    'new__cache_from_cache__is_the_same');
+}
+
 sub device_type : Tests(+12) {
   my $test = shift;
   $test->SUPER::device_type();
