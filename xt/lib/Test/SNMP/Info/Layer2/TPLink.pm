@@ -620,6 +620,22 @@ sub i_vlan_membership : Tests(5) {
     q(Partial limits the result to one port));
 }
 
+sub private_tp_expand_port_list : Tests(4) {
+  my %known = map { $_ => 1 } '1/0/1', '1/0/2', '1/0/10', '2/0/1', 'LAG1',
+    'LAG3';
+  my %cases = (
+    '1/0/1-10'      => ['1/0/1', '1/0/10', '1/0/2'],
+    '1/0/2-500'     => ['1/0/10', '1/0/2'],
+    'LAG2-3, 2/0/1' => ['2/0/1', 'LAG3'],
+    '1/0/10-2'      => [],
+  );
+  foreach my $list (sort keys %cases) {
+    my @ports = SNMP::Info::Layer2::TPLink::_tp_expand_port_list($list, \%known);
+    cmp_bag(\@ports, $cases{$list},
+      "tp_expand_port_list__${list}__lists_known_ports");
+  }
+}
+
 sub i_vlan_membership_untagged : Tests(3) {
   my $test = shift;
   my $info = $test->{info};
