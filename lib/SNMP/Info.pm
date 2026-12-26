@@ -4772,7 +4772,7 @@ Sample %MUNGE:
     'i_octet_out64'      => \&munge_counter64,
     'i_pkts_ucast_in64'  => \&munge_counter64,
     'i_pkts_ucast_out64' => \&munge_counter64,
-    'i_pkts_mutli_in64'  => \&munge_counter64,
+    'i_pkts_multi_in64'  => \&munge_counter64,
     'i_pkts_multi_out64' => \&munge_counter64,
     'i_pkts_bcast_in64'  => \&munge_counter64,
     'i_pkts_bcast_out64' => \&munge_counter64,
