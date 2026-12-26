@@ -24,6 +24,7 @@ use NetAddr::IP::Lite ':lower';
 
 our
     ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG, %SPEED_MAP,
+     $MAX_PORT_LIST_OCTETS,
      $NOSUCH, $BIGINT, $REPEATERS,
      $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES,
      $ROOT_IP_PROBES);
@@ -4971,6 +4972,15 @@ see method in new() to do it on an object scope.
 
 $NOSUCH = 1;
 
+=item $MAX_PORT_LIST_OCTETS
+
+Default 4096, which is 32768 ports.  C<munge_port_list()> returns undef for a
+longer port list.
+
+=cut
+
+$MAX_PORT_LIST_OCTETS = 4096;
+
 =item $REPEATERS
 
 Default 20.  MaxRepeaters for BULKWALK operations.  See C<perldoc SNMP> for
@@ -5405,15 +5415,19 @@ to an array of binary values each array element representing a port.
 If the element has a value of '1', then that port is included in the set of
 ports; the port is not included if it has a value of '0'.
 
+Returns undef for a list longer than C<$MAX_PORT_LIST_OCTETS>.
+
 =cut
 
 sub munge_port_list {
     my $oct = shift;
     return unless defined $oct;
 
-    my $list = [ split( //, unpack( "B*", $oct ) ) ];
+    return if length $oct > $MAX_PORT_LIST_OCTETS;
 
-    return $list;
+    # Integers, as one-character strings take twice the memory
+    ( my $bits = unpack 'B*', $oct ) =~ tr/01/\0\1/;
+    return [ unpack 'C*', $bits ];
 }
 
 =item munge_null()

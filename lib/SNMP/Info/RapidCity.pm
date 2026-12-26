@@ -365,7 +365,8 @@ sub i_vlan_membership {
     my $i_vlan_membership = {};
     foreach my $vlan ( keys %$rc_v_ports ) {
         my $portlist = $rc_v_ports->{$vlan};
-        my $ret      = [];
+        next unless $portlist;
+        my $ret = [];
 
         # Convert portlist bit array to ifIndex array
         for ( my $i = 0; $i <= scalar(@$portlist); $i++ ) {

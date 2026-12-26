@@ -267,6 +267,20 @@ sub i_vlan_membership_untagged : Tests(8) {
     'i_vlan_membership_untagged__pvid_not_a_member__returns_none');
 }
 
+sub i_vlan_membership : Tests(2) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->{_rc_vlan_members} = 1;
+  $info->{store}{rc_vlan_members} = {
+    10 => _port_list(3, 4), 20 => _port_list(3), 30 => "\xFF" x 4097,
+  };
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{3}, [10, 20], 'i_vlan_membership__port_in_two_vlans');
+  cmp_deeply([sort keys %{$members}],
+    [3, 4], 'i_vlan_membership__oversized_list__is_not_read');
+}
+
 sub _prime_setter_session {
   my ($test, $auto) = @_;
 

@@ -367,7 +367,8 @@ sub i_vlan_membership {
 
     my $i_vlan_membership = {};
     foreach my $vlan ( keys %$v_ports ) {
-        my $portlist = [ split( //, unpack( "B*", $v_ports->{$vlan} ) ) ];
+        my $portlist = SNMP::Info::munge_port_list( $v_ports->{$vlan} );
+        next unless $portlist;
         my $ret = [];
 
         # Convert portlist bit array to ifIndex array
