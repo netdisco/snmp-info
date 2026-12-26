@@ -84,6 +84,27 @@ sub model : Tests(3) {
   is($test->{info}->model(), undef, q(No description returns undef model));
 }
 
+sub i_vlan__tagged_ports : Tests(2) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $rows = {
+    wf_csmacd_cct  => {1 => 11, 2 => 12, 3 => 13},
+    wf_csmacd_mtu  => {1 => 1600, 2 => 1600, 3 => 1518},
+    wf_csmacd_line => {1 => 101, 2 => 102, 3 => 101},
+    wf_vlan_port   => {a => 101, b => 101, c => 101, d => 103, e => 101},
+    wf_global_vlan_id => {a => 20, b => 10, c => 10, d => 30, e => 5000},
+    wf_local_vlan_id  => {a => 21},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+
+  my $vlans = $info->i_vlan();
+  is($vlans->{11}, '10,20', 'i_vlan__tagged_port__lists_each_vlan_once');
+  cmp_deeply($vlans, {11 => ignore(), 12 => '', 21 => 20},
+    'i_vlan__other_rows__are_as_before');
+}
+
 sub os_ver : Tests(3) {
   my $test = shift;
 
