@@ -1027,10 +1027,11 @@ sub _jnx_vrf_context {
     my ( $juniper, $name ) = @_;
 
     return if !defined $name or $name eq q() or $name eq 'default';
+    ( my $prefix = $name ) =~ s/%/%%/g;
     return {
         kind => 'vrf',
         id   => $name,
-        v2c  => "$name\@%s",
+        v2c  => "$prefix\@%s",
         v3   => $name,
     };
 }
@@ -1129,11 +1130,12 @@ sub _jnx_vlan_context {
     my ( $instance, $vlan ) = @_;
 
     my $name = "${instance}::$vlan";
+    ( my $prefix = $name ) =~ s/%/%%/g;
     return {
         kind     => 'vlan',
         id       => $vlan,
         instance => $instance,
-        v2c      => "$name\@%s",
+        v2c      => "$prefix\@%s",
         v3       => $name,
     };
 }

@@ -1719,6 +1719,19 @@ sub vrf_neighbors__red_in_default_context__is_refused : Tests(2) {
     'The error names the switch to red');
 }
 
+sub snmp_context__percent_in_instance_name__community_keeps_it : Tests(4) {
+  my $test = shift;
+
+  my $vrf = $test->{info}->snmp_context('vrf', 'a%5sb');
+  is(sprintf($vrf->{v2c}, 'public'), 'a%5sb@public', 'VRF v2c community');
+  is($vrf->{v3}, 'a%5sb', 'VRF v3 context name');
+
+  my $vlan = SNMP::Info::Layer3::Juniper::_jnx_vlan_context('a%5sb', 10);
+  is(sprintf($vlan->{v2c}, 'public'),
+    'a%5sb::10@public', 'VLAN v2c community');
+  is($vlan->{v3}, 'a%5sb::10', 'VLAN v3 context name');
+}
+
 sub snmp_context__vrf_default__nothing : Tests(3) {
   my $test = shift;
   my $info = $test->{info};

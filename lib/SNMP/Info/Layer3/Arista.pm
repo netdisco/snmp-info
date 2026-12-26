@@ -156,7 +156,8 @@ sub _snmp_context {
 
     return unless ( $kind // '' ) eq 'vrf';
     return if !defined $id or $id eq q() or $id eq 'default';
-    return { kind => 'vrf', id => $id, v2c => "%s\@$id", v3 => $id };
+    ( my $suffix = $id ) =~ s/%/%%/g;
+    return { kind => 'vrf', id => $id, v2c => "%s\@$suffix", v3 => $id };
 }
 
 # Each VRF reads in its own context. The default context serves only the
