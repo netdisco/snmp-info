@@ -691,6 +691,20 @@ sub i_vlan {
 
     my %i_vlan;
 
+    # VLANs tagged on each line
+    my %line_vlans;
+    foreach my $v_idx ( keys %$wf_vport ) {
+        my $line = $wf_vport->{$v_idx};
+        my $vlan = $wf_global_vid->{$v_idx};
+        next unless defined $line and defined $vlan;
+        next unless $vlan =~ /^\d+$/ and $vlan >= 1 and $vlan <= 4094;
+        $line_vlans{$line}{$vlan} = 1;
+    }
+    foreach my $line ( keys %line_vlans ) {
+        $line_vlans{$line} = join ',',
+            sort { $a <=> $b } keys %{ $line_vlans{$line} };
+    }
+
     # Look for VLANs on Ethernet Interfaces
     foreach my $if ( keys %$wf_cct ) {
         my $idx = $wf_cct->{$if};
@@ -699,18 +713,8 @@ sub i_vlan {
         # Check MTU size, if unable to carry VLAN tag skip.
         my $mtu = $wf_mtu->{$if};
         next if ( ( $mtu =~ /default/i ) or ( $mtu < 1522 ) );
-        my $line  = $wf_line->{$if};
-        my @vlans = ();
-        foreach my $v_idx ( keys %$wf_vport ) {
-            my $port = $wf_vport->{$v_idx};
-            next unless defined $port;
-            next if ( $port != $line );
-
-            my $vlan = $wf_global_vid->{$v_idx};
-            push( @vlans, $vlan );
-        }
-        my $vlans = join( ',', @vlans );
-        $i_vlan{$idx} = $vlans;
+        my $line = $wf_line->{$if};
+        $i_vlan{$idx} = defined $line ? $line_vlans{$line} // '' : '';
     }
 
     # Add VLAN on VLAN Interfaces
