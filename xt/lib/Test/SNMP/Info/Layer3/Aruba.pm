@@ -189,4 +189,36 @@ sub i_vlan_membership__controller : Tests(4) {
     'i_vlan_membership__ssid_without_vlans__is_not_listed');
 }
 
+sub at_paddr__client_with_two_addresses : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'at_paddr', 'at_netaddr');
+  my $client = '2.0.94.0.83.1';
+  my $ap     = '2.0.94.0.83.200';
+  my $rows   = {
+    aruba_user_bssid => {
+      "$client.192.0.2.10"    => pack('H*', '02005e0053c8'),
+      "$client.198.51.100.20" => pack('H*', '02005e0053c8'),
+      '2.0.94.0.83.2.192.0.2.30' => pack('H*', '02005e0053c8'),
+    },
+    aruba_ap_ip => {$ap => '192.0.2.1', '2.0.94.0.83.201' => '0.0.0.0'},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+
+  my $macs = $info->at_paddr();
+  my $ips  = $info->at_netaddr();
+  my @pairs
+    = map {"$macs->{$_} $ips->{$_}"} grep { $ips->{$_} } keys %{$macs};
+  cmp_bag(\@pairs, [
+    '02:00:5e:00:53:01 192.0.2.10', '02:00:5e:00:53:01 198.51.100.20',
+    '02:00:5e:00:53:02 192.0.2.30', '02:00:5e:00:53:c8 192.0.2.1',
+  ], 'at_paddr__client_with_two_addresses__has_a_row_for_each');
+  cmp_bag([keys %{$ips}], [grep { $ips->{$_} } keys %{$macs}],
+    'at_netaddr__rows__have_the_keys_of_at_paddr');
+  is($ips->{'2.0.94.0.83.201'}, undef,
+    'at_netaddr__access_point_without_an_address__has_no_row');
+}
+
 1;
