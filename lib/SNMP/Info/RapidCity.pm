@@ -504,6 +504,11 @@ sub set_i_vlan {
 
     # Store current untagged VLAN to remove it from the port list later
     my $old_vlan_id = $i_pvid->{$ifindex};
+    unless ( defined $old_vlan_id ) {
+        $rapidcity->error_throw(
+            "Cannot read the current VLAN of IfIndex: $ifindex, no change.");
+        return;
+    }
 
     # Check that haven't been given the same VLAN we are currently using
     if ( $old_vlan_id eq $new_vlan_id ) {
@@ -522,20 +527,18 @@ sub set_i_vlan {
         unless (
         $rapidcity->_check_forbidden_ports( $new_vlan_id, $ifindex ) );
 
-    my $old_vlan_members = $rapidcity->rc_vlan_members($old_vlan_id);
-    my $new_vlan_members = $rapidcity->rc_vlan_members($new_vlan_id);
+    my $old_members = $rapidcity->_vlan_port_list($old_vlan_id) or return;
+    my $new_members = $rapidcity->_vlan_port_list($new_vlan_id) or return;
 
     print "Modifying egress list for VLAN: $new_vlan_id \n"
         if $rapidcity->debug();
     my $new_egress
-        = $rapidcity->modify_port_list( $new_vlan_members->{$new_vlan_id},
-        $ifindex, '1' );
+        = $rapidcity->modify_port_list( $new_members, $ifindex, '1' );
 
     print "Modifying egress list for VLAN: $old_vlan_id \n"
         if $rapidcity->debug();
     my $old_egress
-        = $rapidcity->modify_port_list( $old_vlan_members->{$old_vlan_id},
-        $ifindex, '0' );
+        = $rapidcity->modify_port_list( $old_members, $ifindex, '0' );
 
     my $vlan_set = [
         [ 'rc_vlan_members', "$new_vlan_id", "$new_egress" ],
@@ -581,15 +584,14 @@ sub set_add_i_vlan_tagged {
     return
         unless ( $rapidcity->_check_forbidden_ports( $vlan_id, $ifindex ) );
 
-    my $iv_members = $rapidcity->rc_vlan_members($vlan_id);
+    my $members = $rapidcity->_vlan_port_list($vlan_id) or return;
 
     print "Modifying egress list for VLAN: $vlan_id \n"
         if $rapidcity->debug();
     my $new_egress
-        = $rapidcity->modify_port_list( $iv_members->{$vlan_id}, $ifindex,
-        '1' );
+        = $rapidcity->modify_port_list( $members, $ifindex, '1' );
 
-    unless ( $rapidcity->set_qb_v_egress( $new_egress, $vlan_id ) ) {
+    unless ( $rapidcity->set_rc_vlan_members( $new_egress, $vlan_id ) ) {
         print
             "Error: Unable to add VLAN: $vlan_id to Index: $ifindex egress list.\n"
             if $rapidcity->debug();
@@ -611,15 +613,14 @@ sub set_remove_i_vlan_tagged {
     print "Removing VLAN: $vlan_id from IfIndex: $ifindex\n"
         if $rapidcity->debug();
 
-    my $iv_members = $rapidcity->rc_vlan_members($vlan_id);
+    my $members = $rapidcity->_vlan_port_list($vlan_id) or return;
 
     print "Modifying egress list for VLAN: $vlan_id \n"
         if $rapidcity->debug();
     my $new_egress
-        = $rapidcity->modify_port_list( $iv_members->{$vlan_id}, $ifindex,
-        '0' );
+        = $rapidcity->modify_port_list( $members, $ifindex, '0' );
 
-    unless ( $rapidcity->set_qb_v_egress( $new_egress, $vlan_id ) ) {
+    unless ( $rapidcity->set_rc_vlan_members( $new_egress, $vlan_id ) ) {
         print
             "Error: Unable to add VLAN: $vlan_id to Index: $ifindex egress list.\n"
             if $rapidcity->debug();
@@ -666,14 +667,27 @@ sub set_delete_vlan {
 #
 # These are internal methods and are not documented.  Do not use directly.
 #
+
+# The member ports of a VLAN. A setter writes the whole list back, so without
+# the current one it must stop.
+sub _vlan_port_list {
+    my ( $rapidcity, $vlan_id ) = @_;
+
+    my $members = $rapidcity->rc_vlan_members($vlan_id) || {};
+    return $members->{$vlan_id} if ref $members->{$vlan_id};
+
+    $rapidcity->error_throw(
+        "Cannot read the member ports of VLAN $vlan_id, no change.");
+    return;
+}
+
 sub _check_forbidden_ports {
     my $rapidcity = shift;
     my ( $vlan_id, $ifindex ) = @_;
 
     my $iv_forbidden = $rapidcity->rc_vlan_no_join($vlan_id);
 
-    my @forbidden_ports
-        = split( //, unpack( "B*", $iv_forbidden->{$vlan_id} ) );
+    my @forbidden_ports = @{ ( $iv_forbidden || {} )->{$vlan_id} || [] };
     print "Forbidden ports: @forbidden_ports\n" if $rapidcity->debug();
     if ( defined( $forbidden_ports[$ifindex] )
         and ( $forbidden_ports[$ifindex] eq "1" ) )
