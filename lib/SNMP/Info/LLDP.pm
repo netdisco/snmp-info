@@ -115,7 +115,7 @@ $VERSION = '3.985008';
     'lldp_sysname'       => \&SNMP::Info::munge_null,
     'lldp_rem_sysname'   => \&SNMP::Info::munge_null,
     'lldp_rem_sysdesc'   => \&SNMP::Info::munge_null,
-    'lldp_rem_port_desc' => \&SNMP::Info::munge_null,
+    'lldp_rem_desc'      => \&SNMP::Info::munge_null,
     'lldp_lport_id'      => \&SNMP::Info::munge_null,
     'lldp_lport_desc'    => \&SNMP::Info::munge_null,
     'lldp_sys_cap'       => \&SNMP::Info::munge_bits,
@@ -134,6 +134,7 @@ $VERSION = '3.985008';
     'lldp_rem_media_cap_spt' => \&SNMP::Info::munge_bits,
 
     'lldp_v2_sys_cap'     => \&SNMP::Info::munge_bits,
+    'lldp_v2_rem_desc'    => \&SNMP::Info::munge_null,
     'lldp_v2_rem_sysname' => \&SNMP::Info::munge_null,
     'lldp_v2_rem_sysdesc' => \&SNMP::Info::munge_null,
     'lldp_v2_rem_sys_cap' => \&SNMP::Info::munge_bits,
@@ -422,7 +423,7 @@ sub lldp_port {
 
             # If the pid claims to be an interface name,
             # believe it.
-            $port = $pid->{$key};
+            $port = SNMP::Info::munge_null( $pid->{$key} );
         }
         unless ($port) {
             $port = $pid->{$key};
@@ -432,6 +433,9 @@ sub lldp_port {
           # May need to format other types in the future, i.e. Network address
             if ( $type =~ /mac/ ) {
                 $port = SNMP::Info::munge_mac($port)
+            }
+            elsif ( $type ne 'networkAddress' ) {
+                $port = SNMP::Info::munge_null($port);
             }
         }
 
@@ -471,6 +475,15 @@ sub _lldp_id_string {
                 [ 1 .. 4 ];
             $id = join '.', map { hex($_) } @octets;
         }
+        elsif ( $id =~ /^\x02.{16}\z/s ) {
+            $id = SNMP::Info::munge_inetaddress( substr $id, 1 );
+        }
+        else {
+            $id = SNMP::Info::munge_null($id);
+        }
+    }
+    else {
+        $id = SNMP::Info::munge_null($id);
     }
 
     return $id;
@@ -1101,6 +1114,8 @@ the remote system.
 
 Returns the string value used to identify the description of the given port
 associated with the remote system.
+
+Nulls are removed before the value is returned.
 
 (C<lldpV2RemPortDesc>)
 

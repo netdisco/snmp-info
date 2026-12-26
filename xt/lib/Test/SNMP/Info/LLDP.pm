@@ -592,6 +592,34 @@ sub lldp_addr__index_without_address__skipped_without_warning : Tests(3) {
   cmp_deeply(\@warnings, [], q(No warnings));
 }
 
+sub lldp_port__padded_text : Tests(5) {
+  my $test  = shift;
+  my $info  = $test->{info};
+  my $store = $info->{store};
+
+  $store->{lldp_rem_desc}     = {'0.6.1' => "Uplink\0\0"};
+  $store->{lldp_rem_pid}      = {'0.6.1' => "Gi0/48\0"};
+  $store->{lldp_rem_pid_type} = {'0.6.1' => 'interfaceAlias'};
+  cmp_deeply($info->lldp_rem_desc(),
+    {'0.6.1' => 'Uplink'}, 'lldp_rem_desc__padded__has_no_nulls');
+  cmp_deeply($info->lldp_port(),
+    {'0.6.1' => 'Uplink'}, 'lldp_port__padded_description__has_no_nulls');
+
+  $store->{lldp_rem_pid_type} = {'0.6.1' => 'interfaceName'};
+  cmp_deeply($info->lldp_port(),
+    {'0.6.1' => 'Gi0/48'}, 'lldp_port__padded_interface_name__has_no_nulls');
+
+  $store->{lldp_rem_desc}     = {'0.6.1' => ''};
+  $store->{lldp_rem_pid_type} = {'0.6.1' => 'interfaceAlias'};
+  cmp_deeply($info->lldp_port(),
+    {'0.6.1' => 'Gi0/48'}, 'lldp_port__padded_port_id__has_no_nulls');
+
+  $info->{_lldp_v2_rem_desc} = 1;
+  $store->{lldp_v2_rem_desc} = {'0.6.1.1' => "Uplink\0"};
+  cmp_deeply($info->lldp_v2_rem_desc(),
+    {'0.6.1.1' => 'Uplink'}, 'lldp_v2_rem_desc__padded__has_no_nulls');
+}
+
 sub lldp_port : Tests(11) {
   my $test = shift;
 
@@ -738,6 +766,31 @@ sub lldp_id : Tests(6) {
     {'0.17.1.1' => '20:28:3e:6e:e3:11', '22612.2.1.1' => '62:bd:1f:c1:0a:13'},
     q(LLDP-V2-MIB chassis IDs)
   );
+}
+
+sub lldp_id__text_and_addresses : Tests(6) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my %cases = (
+    'padded_name'  => ['local', "switch-1\0\0", 'switch-1'],
+    'plain_name'   => ['chassisComponent', 'switch', 'switch'],
+    'ipv6_address' => ['networkAddress',
+      pack('C n8', 2, 0x2001, 0xdb8, 0, 0, 0, 0, 0, 1), '2001:db8:0:0:0:0:0:1'],
+    'ipv4_text'    => ['networkAddress', '192.0.2.1', '192.0.2.1'],
+    'other_family' => ['networkAddress', "\x07" . '12345678', '12345678'],
+  );
+  foreach my $case (sort keys %cases) {
+    my ($type, $id, $expected) = @{$cases{$case}};
+    $info->{store} = {
+      lldp_rem_id_type => {'1.25.1' => $type}, lldp_rem_id => {'1.25.1' => $id},
+    };
+    is($info->lldp_id()->{'1.25.1'}, $expected, "lldp_id__${case}__is_text");
+  }
+
+  $info->{_lldp_loc_id_type} = 'local';
+  $info->{_lldp_loc_id_os}   = "switch-1\0";
+  is($info->lldp_loc_id(), 'switch-1', 'lldp_loc_id__padded_name__is_text');
 }
 
 sub lldp_loc_id : Tests(4) {
