@@ -52,4 +52,38 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub i_vlan_membership : Tests(2) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $vlans = sub {
+    my %on = map { $_ => 1 } @_;
+    return pack 'B*', join '', map { $on{$_} ? 1 : 0 } 0 .. 1023;
+  };
+  my $rows = {
+    vtp_trunk_vlans    => {5 => $vlans->(1, 10, 1023), 6 => $vlans->(10)},
+    vtp_trunk_vlans_2k => {5 => $vlans->(0, 976)},
+    vtp_trunk_vlans_4k => {5 => $vlans->(1022) . "\xFF" x 2000},
+    vtp_trunk_vlans_3k => {},
+    vtp_trunk_dyn_stat => {5 => 'trunking', 6 => 'notTrunking'},
+    vtp_trunk_dyn      => {},
+    v_state            => {
+      map({ ("1.$_" => 'operational') }
+        1, 10, 20, 1023, 1024, 2000, 4094, 5000, 70_000),
+      '1.30' => 'suspended',
+    },
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+  no warnings 'redefine';
+  local *SNMP::Info::CiscoVTP::i_vlan2      = sub { return {6 => 10} };
+  local *SNMP::Info::CiscoVTP::i_voice_vlan = sub { return {6 => 20} };
+
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{5}, [1, 10, 1023, 1024, 2000, 4094],
+    'i_vlan_membership__trunk__lists_operational_vlans_to_4094');
+  cmp_bag($members->{6}, [10, 20],
+    'i_vlan_membership__access_port__lists_access_and_voice_vlans');
+}
+
 1;

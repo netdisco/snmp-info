@@ -290,6 +290,7 @@ sub i_vlan_membership {
             $vtp_dom = $1;
             $vlan    = $2;
         }
+        next if $vlan > 4094;
         $oper_vlans{$vlan}++;
     }
 
@@ -306,11 +307,12 @@ sub i_vlan_membership {
             foreach my $list ( "$list1", "$list2", "$list3", "$list4" ) {
                 my $offset = 1024 * $k++;
                 next unless $list;
-                my $vlanlist = [ split( //, unpack( "B*", $list ) ) ];
+                my $bits = unpack( "B1024", $list );
                 foreach my $vlan ( keys %oper_vlans ) {
-                    next if (($vlan < $offset) or ($vlan - $offset > 1024));
+                    my $bit = $vlan - $offset;
+                    next if $bit < 0 or $bit >= length $bits;
                     push( @{ $i_vlan_membership->{$port} }, $vlan )
-                        if ( @$vlanlist[ $vlan - $offset ] );
+                        if substr( $bits, $bit, 1 );
                 }
             }
         }
