@@ -126,6 +126,37 @@ sub os_ver : Tests(3) {
     q(No description returns undef OS version));
 }
 
+sub i_vlan_membership__shared_vlan : Tests(3) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $ssid  = sub { join '.', length $_[0], map {ord} split //, $_[0] };
+  my $bssid = '0.1.2.3.4.5';
+  my $rows  = {
+    aruba_ap_bssid_ssid => {
+      "$bssid.1.0.0.0.0.0.1" => 'Staff', "$bssid.2.0.0.0.0.0.2" => 'Guest',
+      "$bssid.3.0.0.0.0.0.3" => 'Staff', "$bssid.3.0.0.0.0.0.4" => 'Guest',
+    },
+    aruba_ssid_vlan => {
+      $ssid->('Staff') . '.10' => 1, $ssid->('Guest') . '.10' => 1,
+      $ssid->('Guest') . '.20' => 1,
+    },
+    aruba_if_vlan_member => {},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+  no warnings 'redefine';
+  local *SNMP::Info::Layer3::i_vlan_membership = sub { return {} };
+
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{"$bssid.1"}, [10],
+    'i_vlan_membership__vlan_of_two_ssids__is_listed_on_the_first');
+  cmp_bag($members->{"$bssid.2"}, [10, 20],
+    'i_vlan_membership__vlan_of_two_ssids__is_listed_on_the_second');
+  cmp_bag($members->{"$bssid.3"}, [10, 20],
+    'i_vlan_membership__radio_with_both_ssids__lists_the_vlan_once');
+}
+
 sub i_vlan_membership__controller : Tests(4) {
   my $test = shift;
   my $info = $test->{info};
