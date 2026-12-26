@@ -692,7 +692,9 @@ sub i_ssidlist {
             next unless defined $status;
             next if ( $status =~ /disable/ );
             my $policy = $ssid_policy->{$idx};
-            next unless $policy =~ /$ap_type/ or $policy =~ /all/;
+            next
+                unless index( $policy, $ap_type ) >= 0
+                or $policy =~ /all/;
 
             $i_ssidlist{"$iid.$idx"} = $ssid;
         }
