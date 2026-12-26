@@ -80,7 +80,7 @@ sub model {
     my $n2270 = shift;
     my $id    = $n2270->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     $model =~ s/^sreg-WLANSecuritySwitch//i;
 

@@ -136,7 +136,7 @@ sub model {
 
     return $ch_model if $ch_model;
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     $model =~ s/^ntSecureRouter/SR/;

@@ -209,7 +209,7 @@ sub model {
     my $centillion = shift;
     my $id         = $centillion->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     $model =~ s/^sreg-//i;
 

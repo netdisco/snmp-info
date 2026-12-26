@@ -80,7 +80,7 @@ sub vendor {
 sub model {
     my $c3550 = shift;
     my $id    = $c3550->id();
-    my $model = &SNMP::translateObj($id) || $id;
+    my $model = SNMP::Info::_translate_oid($id) || $id;
     $model =~ s/^catalyst//;
 
     # turn 355048 into 3550-48
@@ -95,7 +95,7 @@ sub ports {
     my $c3550 = shift;
 
     my $id    = $c3550->id();
-    my $model = SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     if ( defined $model && $model =~ /(12|24|48)(C|T|TS|G|TS-E|TS-S|T-E)?$/ ) {
         return $1;
     }

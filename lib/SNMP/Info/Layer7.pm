@@ -65,7 +65,7 @@ $VERSION = '3.985008';
 sub model {
     my $l7    = shift;
     my $id    = $l7->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return $model;
 }
@@ -75,7 +75,7 @@ sub vendor {
     my $id    = $l7->id();
     my $vendor = 'unknown';
     if ( defined($id) && $id =~ /^(\.1\.3\.6\.1\.4\.1\.\d+)/ ) {
-        my $enterprise = &SNMP::translateObj($1);
+        my $enterprise = SNMP::Info::_translate_oid($1);
         $vendor = $enterprise if defined $enterprise;
     }
     return $vendor;

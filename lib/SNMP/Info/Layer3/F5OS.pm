@@ -137,7 +137,7 @@ sub model {
     # Fall back to the model derived from sysObjectID if the platform
     # component is unavailable.
     my $id = $f5->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return defined $model ? $model : $id;
 }

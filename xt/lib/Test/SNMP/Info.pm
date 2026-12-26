@@ -33,6 +33,8 @@ use strict;
 use warnings;
 use Test::Class::Most parent => 'My::Test::Class';
 
+use File::Find ();
+use File::Slurper 'read_lines';
 use SNMP::Info;
 
 sub constructor : Tests(+3) {
@@ -1342,6 +1344,141 @@ sub munge_e_type : Tests(3) {
     '.100.3.6.1.2.1.11.4', 'OID returned when unable to translate');
 }
 
+# An OID has at most 128 numbers, each at most 4294967295 (RFC 2578).
+my $OID_AT_LIMIT   = '.1.3.6.1' . '.7' x 124;
+my $OID_OVER_LIMIT = "$OID_AT_LIMIT.7";
+my %INVALID_OID = (
+  'over_128_numbers'         => $OID_OVER_LIMIT,
+  'number_over_32_bits'      => '.1.3.6.1.4294967296',
+  'name_with_numbers'        => 'ifDescr.1',
+  'module_name_with_numbers' => 'IF-MIB::ifDescr.1',
+  'name_over_127_characters' => 'a' x 128,
+  'trailing_newline'         => ".1.3.6.1\n",
+  'empty_string'             => q{},
+);
+
+sub private_valid_oid : Tests(7) {
+  my $test = shift;
+
+  can_ok($test->{info}, '_valid_oid');
+  ok(SNMP::Info::_valid_oid($OID_AT_LIMIT),
+    'valid_oid__128_numbers__is_true');
+  ok(SNMP::Info::_valid_oid('1.3.6.1.4.1.4294967295'),
+    'valid_oid__no_leading_dot_and_largest_number__is_true');
+  ok(!SNMP::Info::_valid_oid($OID_OVER_LIMIT),
+    'valid_oid__129_numbers__is_false');
+  ok(!SNMP::Info::_valid_oid('.1.3.4294967296'),
+    'valid_oid__number_over_32_bits__is_false');
+  ok(!SNMP::Info::_valid_oid('sysDescr'), 'valid_oid__name__is_false');
+  ok(!SNMP::Info::_valid_oid(undef),      'valid_oid__undef__is_false');
+}
+
+sub private_translate_oid : Tests(13) {
+  my $test = shift;
+
+  can_ok($test->{info}, '_translate_oid');
+  is(SNMP::Info::_translate_oid('.1.3.6.1.2.1.11.4'),
+    'snmpInBadCommunityNames', 'translate_oid__known_oid__returns_name');
+  is(SNMP::Info::_translate_oid('snmpInBadCommunityNames'),
+    '.1.3.6.1.2.1.11.4', 'translate_oid__bare_name__returns_oid');
+
+  my @native;
+  no warnings 'redefine';
+  local *SNMP::translateObj = sub { push @native, $_[0]; return 'called' };
+
+  is(SNMP::Info::_translate_oid($OID_AT_LIMIT),
+    'called', 'translate_oid__128_numbers__is_translated');
+  @native = ();
+
+  foreach my $case (sort keys %INVALID_OID) {
+    is(SNMP::Info::_translate_oid($INVALID_OID{$case}),
+      undef, "translate_oid__${case}__returns_undef");
+  }
+  my @list = SNMP::Info::_translate_oid(undef);
+  cmp_deeply(\@list, [undef], 'translate_oid__undef__returns_one_undef');
+  cmp_deeply(\@native, [], '... and none of them was translated');
+}
+
+# Values read from a device are translated by _translate_oid. The arguments
+# listed here come from the library's own code.
+sub translate_obj_callers : Tests(1) {
+  my %own_argument = map { $_ => 1 } (
+    '$cap_leaf,', "'lldpXMedRemCapCurrent',", "'ENTITY-MIB::entPhysicalClass',",
+    '$oid', '$oid,0,1', '$list_attr', '$leaf_name', '$value',
+  );
+
+  my @direct;
+  File::Find::find({
+    no_chdir => 1,
+    wanted   => sub {
+      return unless /[.]pm\z/;
+      foreach my $line (read_lines($_)) {
+        next if $line =~ /^\s*#/;
+        next unless $line =~ /SNMP::translateObj\s*\(\s*([^\s)]+)/;
+        push @direct, "$_: $line" unless $own_argument{$1};
+      }
+    },
+  }, 'lib');
+  cmp_deeply(\@direct, [],
+    'translateObj__in_lib__is_called_only_on_own_arguments');
+}
+
+# Runs the code with a session whose requests are recorded, never sent.
+sub _recorded_requests {
+  my ($test, $code) = @_;
+  my $sess = $test->mock_session;
+  my @sent;
+  my @methods = qw(get getnext bulkwalk set);
+  foreach my $method (@methods) {
+    $sess->mock($method, sub {
+      push @sent, $method;
+      $_[1]->[2] = 'ENDOFMIBVIEW' if $method eq 'getnext';
+      return;
+    });
+  }
+  $test->{info}->error();
+  my $result = $code->($test->{info});
+  my $error  = $test->{info}->error();
+  My::Test::Class->can("mock_$_")->($sess) foreach @methods;
+  return ($result, $error, \@sent);
+}
+
+sub invalid_instance : Tests(24) {
+  my $test = shift;
+
+  # ifAlias is a column of 11 numbers, which leaves 117 for the instance
+  my $fits     = join '.', (1) x 117;
+  my %instance = (
+    'past_128_numbers' => "$fits.1",
+    'not_numeric'      => 'abc',
+    'large_number'     => '4294967296',
+  );
+  my %request = (
+    'load_attr'   => sub { my $iid = shift; sub { $_[0]->i_alias($iid) } },
+    'make_setter' =>
+      sub { my $iid = shift; sub { $_[0]->set_i_alias('x', $iid) } },
+    'set_multi' => sub {
+      my $iid = shift;
+      sub { $_[0]->set_multi([['i_alias', $iid, 'x']]) }
+    },
+  );
+
+  foreach my $name (sort keys %request) {
+    foreach my $case (sort keys %instance) {
+      my (undef, $error, $sent)
+        = $test->_recorded_requests($request{$name}->($instance{$case}));
+      cmp_deeply($sent, [], "${name}__instance_${case}__sends_nothing");
+      like($error, qr/not a valid instance/, '... and reports why');
+    }
+    my (undef, undef, $sent)
+      = $test->_recorded_requests($request{$name}->($fits));
+    ok(scalar @{$sent}, "${name}__instance_fills_128_numbers__is_sent");
+    (undef, undef, $sent)
+      = $test->_recorded_requests($request{$name}->('.3'));
+    ok(scalar @{$sent}, "${name}__leading_dot__is_sent");
+  }
+}
+
 sub resolve_desthost : Tests(6) {
   my $test = shift;
 
@@ -1642,12 +1779,12 @@ sub private_set : Tests(12) {
   is($test->{info}{_name}, undef, '... and now cache is cleared');
 
   # 4 element array
-  my $arg_array = ['name', 'TestName', 0];
+  my $arg_array = ['name', 0, 'TestName'];
   is($test->{info}->_set($arg_array),
     1, 'Valid array reference name _set() returned 1');
 
   # Reference to an array of 4 element arrays, also see set_multi
-  my $arg_aoa = [['name', 'TestName', 0]];
+  my $arg_aoa = [['name', 0, 'TestName']];
   is($test->{info}->_set($arg_aoa),
     1, 'Valid array of arrays reference name _set() returned 1');
 
@@ -1744,17 +1881,17 @@ sub set_multi : Tests(3) {
  # could be improved. The multi_set method is meant for use similar to a
  # database transaction where all sets must be completed in one atomic operation
   my $multi_set = [
-    ['i_up_admin',    2,            3],
-    ['i_description', 'Port Down',  3],
-    ['ifDescr',       'Test Descr', 4],
+    ['i_up_admin',    3, 2],
+    ['i_description', 3, 'Port Down'],
+    ['ifDescr',       4, 'Test Descr'],
   ];
 
   is($test->{info}->set_multi($multi_set), 1, 'Valid multi_set() returned 1');
 
   $multi_set = [
-    ['i_up_admin',    2,           3],
-    ['i_description', 'Port Down', 3],
-    ['bogus_set',     'What?',     4],
+    ['i_up_admin',    3, 2],
+    ['i_description', 3, 'Port Down'],
+    ['bogus_set',     4, 'What?'],
   ];
 
   is($test->{info}->set_multi($multi_set),

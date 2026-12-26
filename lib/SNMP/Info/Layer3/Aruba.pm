@@ -187,7 +187,7 @@ sub model {
     my $aruba = shift;
     my $id    = $aruba->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     return $model;

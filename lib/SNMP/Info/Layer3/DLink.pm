@@ -99,13 +99,23 @@ sub _dlink_descr_fields {
     return { model => $1, os_ver => $2, serial => $3 };
 }
 
+# The 1210 series keeps these objects below the unit's own sysObjectID
+sub _get_below_id {
+    my ( $dlink, $suffix ) = @_;
+    my $id  = $dlink->id();
+    my $oid = ( defined $id ? $id : q{} ) . $suffix;
+
+    return unless SNMP::Info::_valid_oid($oid);
+    return scalar $dlink->session()->get($oid);
+}
+
 sub model {
     my $dlink=shift;
     my $descr_model = $dlink->_dlink_descr_fields()->{model};
     return $descr_model if defined $descr_model;
 
     my $id = $dlink->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     if (defined $model && $model !~ /dlink-products/) {
 	return $model;
@@ -149,11 +159,10 @@ sub serial {
     return $descr_serial if defined $descr_serial;
 
     my $model = $dlink->model();
-    my $id = $dlink->id();
     my $serial;
     if ($model =~ /1210/) {
 	#Due to the zoo of MIB from DLink by 1210 series
-	$serial->{0} = $dlink->session()->get($id.'.1.30.0');
+	$serial->{0} = $dlink->_get_below_id('.1.30.0');
     } else {
 	$serial = $dlink->dlink_serial_no();
     }
@@ -165,11 +174,10 @@ sub serial {
 sub fwver {
     my $dlink=shift;
     my $model = $dlink->model();
-    my $id = $dlink->id();
     my $fw;
     if ($model =~ /1210/) {
 	#Due to the zoo of MIB from DLink by 1210 series
-	$fw->{0} = $dlink->session()->get($id.'.1.3.0');
+	$fw->{0} = $dlink->_get_below_id('.1.3.0');
     } else {
 	$fw = $dlink->dlink_fw();
     }
@@ -179,11 +187,10 @@ sub fwver {
 sub hwver {
     my $dlink=shift;
     my $model = $dlink->model();
-    my $id = $dlink->id();
     my $hw;
     if ($model =~ /1210/) {
 	#Due to the zoo of MIB from DLink by 1210 series
-	$hw->{0} = $dlink->session()->get($id.'.1.2.0');
+	$hw->{0} = $dlink->_get_below_id('.1.2.0');
     } else {
 	$hw = $dlink->dlink_hw();
     }
@@ -193,11 +200,10 @@ sub hwver {
 sub stp_i_root_port {
     my $dlink=shift;
     my $model = $dlink->model();
-    my $id = $dlink->id();
     my $stp_i_root_port;
     if ($model =~ /1210-(?:10|26)/) {
 	#Due to the zoo of MIB from DLink by 1210 series
-	$stp_i_root_port->{0} = $dlink->session()->get($id.'.6.1.13.0');
+	$stp_i_root_port->{0} = $dlink->_get_below_id('.6.1.13.0');
     } else {
 	$stp_i_root_port = $dlink->dlink_stp_i_root_port();
     }

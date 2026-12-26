@@ -106,7 +106,7 @@ sub model {
     my $arista = shift;
     my $id     = $arista->id();
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     $model =~ s/^arista//;

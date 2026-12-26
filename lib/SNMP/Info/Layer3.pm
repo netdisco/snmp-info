@@ -299,7 +299,7 @@ sub model {
         return ( keys %chassis_models )[0] if keys %chassis_models == 1;
     }
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return $id unless defined $model;
 

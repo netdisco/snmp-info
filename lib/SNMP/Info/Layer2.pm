@@ -124,7 +124,7 @@ sub model {
             if $description =~ /\A(AMS-1208P) GigaBit Ethernet Switch\z/;
     }
 
-    my $model = &SNMP::translateObj($id) || $id || '';
+    my $model = SNMP::Info::_translate_oid($id) || $id || '';
 
     # HP
     $model =~ s/^hpswitch//i;

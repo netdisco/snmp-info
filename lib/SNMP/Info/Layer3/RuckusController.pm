@@ -118,7 +118,7 @@ sub model {
     return $node_model if defined $node_model;
 
     my $id = $self->id() || '';
-    my $product = SNMP::translateObj($id) || '';
+    my $product = SNMP::Info::_translate_oid($id) || '';
     return 'SCG200' if $product eq 'ruckusSCG200';
     return 'SZ100' if $product eq 'ruckusSZ100';
     return 'SZ50' if $product eq 'ruckusSZ50';

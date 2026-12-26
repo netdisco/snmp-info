@@ -114,7 +114,7 @@ $VERSION = '3.985008';
 sub model {
     my $timetra = shift;
     my $id      = $timetra->id();
-    my $model   = SNMP::translateObj($id);
+    my $model   = SNMP::Info::_translate_oid($id);
     my $descr   = $timetra->description();
 
     my $str;

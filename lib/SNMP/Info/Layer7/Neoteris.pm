@@ -85,7 +85,7 @@ sub model {
     my $id       = $neoteris->id();
     my $product_name = $neoteris->product_name() || '';
 
-    my $model    = &SNMP::translateObj($id);
+    my $model    = SNMP::Info::_translate_oid($id);
     if ($product_name =~ /^(Ivanti|Pulse) Connect Secure,(\S+)/) {
         $model = $2;
     } else {

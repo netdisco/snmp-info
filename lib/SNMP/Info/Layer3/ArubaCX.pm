@@ -264,7 +264,7 @@ sub model {
     my $cx            = shift;
     my $model         = $cx->entPhysicalModelName(1) || {};
     my $id            = $cx->id();
-    my $translated_id = &SNMP::translateObj($id) || $id;
+    my $translated_id = SNMP::Info::_translate_oid($id) || $id;
     $translated_id =~ s/arubaWiredSwitch//i;
     my $name = $cx->stack_info() || $model->{1} || $translated_id;
     return defined $MODEL_MAP{$name} ? $MODEL_MAP{$name} : $name;

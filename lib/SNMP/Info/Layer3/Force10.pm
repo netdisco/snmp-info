@@ -93,7 +93,7 @@ sub model {
     my $force10 = shift;
     my $id      = $force10->id();
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     return $model;

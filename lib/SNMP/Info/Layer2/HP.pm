@@ -340,7 +340,7 @@ sub model {
     my $hp = shift;
     my $id = $hp->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     $model =~ s/^(?:hpSwitch|arubaSwitch|aruba(?=JL\d))//i;
@@ -475,7 +475,7 @@ sub _sensor {
     my $hp_s_oid    = $hp->hp_s_oid();
     my $result;
     foreach my $sensor ( keys %$hp_s_oid ) {
-        my $sensortype = &SNMP::translateObj( $hp_s_oid->{$sensor} );
+        my $sensortype = SNMP::Info::_translate_oid( $hp_s_oid->{$sensor} );
         if ( $sensortype =~ /$search_type/i ) {
             my $sensorname   = $hp->hp_s_name()->{$sensor};
             my $sensorstatus = $hp->hp_s_status()->{$sensor};

@@ -100,7 +100,7 @@ sub model {
     my $bayhub = shift;
     my $id     = $bayhub->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     $model =~ s/^sreg-//i;
 

@@ -140,7 +140,7 @@ $VERSION = '3.985008';
 sub model {
     my $alu   = shift;
     my $id    = $alu->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if ( defined $model and $model !~ m/[.]/ ) {
         $model =~ s/^device//;

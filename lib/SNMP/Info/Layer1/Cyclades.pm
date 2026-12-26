@@ -183,7 +183,7 @@ sub model {
     return lc($model) if ( defined $model );
 
     my $id   = $cyclades->id();
-    my $prod = SNMP::translateObj($id);
+    my $prod = SNMP::Info::_translate_oid($id);
 
     return $prod || $id;
 }

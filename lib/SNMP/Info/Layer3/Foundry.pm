@@ -538,7 +538,7 @@ sub i_duplex_admin {
 sub model {
     my $foundry = shift;
     my $id      = $foundry->id();
-    my $model   = &SNMP::translateObj($id);
+    my $model   = SNMP::Info::_translate_oid($id);
 
     # A standalone ICX names its model as the CLI does:
     # "Ruckus Wireless, Inc. ICX7150-C12-POE, IronWare Version ..."

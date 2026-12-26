@@ -90,7 +90,7 @@ sub ports {
 sub model {
     my $l1    = shift;
     my $id    = $l1->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     # HP
     $model =~ s/^hpswitch//i;

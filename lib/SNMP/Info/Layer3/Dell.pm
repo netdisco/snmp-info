@@ -139,7 +139,7 @@ sub model {
 
     return unless defined $id;
 
-    my $model = SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if (defined $model) {
         $model =~ s/^dell//;

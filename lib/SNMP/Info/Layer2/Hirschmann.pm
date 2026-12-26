@@ -97,7 +97,7 @@ sub model {
     my $hmodel = shift;
     my $id    = $hmodel->id();
 
-    my $model = &SNMP::translateObj($id) || $id;
+    my $model = SNMP::Info::_translate_oid($id) || $id;
 
     # model return by snmp is rs30 also if its a rs40
     if (defined $model && $model !~ /rs30/) {
