@@ -66,7 +66,20 @@ $VERSION = '3.985008';
 %MUNGE = (
     'fdp_capabilities' => \&SNMP::Info::munge_bits,
     'fdp_ip'           => \&SNMP::Info::munge_ip,
+    'fdp_ver'          => \&SNMP::Info::munge_null,
+    'fdp_id'           => \&_munge_fdp_id,
+    'fdp_port'         => \&SNMP::Info::munge_null,
+    'fdp_platform'     => \&SNMP::Info::munge_null,
 );
+
+# A name, which nulls or line ends may follow, or a MAC address as six octets
+sub _munge_fdp_id {
+    my $id = shift;
+
+    return SNMP::Info::munge_mac($id)
+        if length $id == 6 and $id !~ /\A[\x20-\x7e]+[\0\r\n]*\z/;
+    return SNMP::Info::munge_null($id);
+}
 
 sub fdp_run {
     my $fdp     = shift;
