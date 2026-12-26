@@ -62,23 +62,24 @@ $VERSION = '3.985008';
     %SNMP::Info::Entity::MUNGE,
 );
 
-my ($serial, $descr, $model);
-
-sub _fetch_info {
+# The IPS module's entity row, saved under an underscore key, which
+# clear_cache resets
+sub _ips_module {
     my $self = shift;
-    foreach my $id ( keys %{ $self->e_id() } ){
 
-        if (
-            $self->e_name->{$id} =~ m/^Module$/ and
-            $self->e_model->{$id} =~ m/IPS/
-        ) {
-            $serial = $self->e_serial->{$id};
-            $descr  = $self->e_descr->{$id};
-            $model  = $self->e_model->{$id};
-        }
+    return $self->{_ips_module} if $self->{_ips_module};
 
+    my $name  = $self->e_name()  || {};
+    my $model = $self->e_model() || {};
+    my %module;
+    foreach my $id ( keys %{ $self->e_id() || {} } ) {
+        next unless ( $name->{$id} // '' ) =~ m/^Module$/;
+        next unless ( $model->{$id} // '' ) =~ m/IPS/;
+        $module{serial} = ( $self->e_serial() || {} )->{$id};
+        $module{descr}  = ( $self->e_descr()  || {} )->{$id};
     }
-
+    $self->{_ips_module} = \%module if %module;
+    return \%module;
 }
 
 sub layers {
@@ -87,22 +88,22 @@ sub layers {
 
 sub serial {
     my $self = shift;
-    _fetch_info($self) unless defined $serial;
-    return $serial;
+    return $self->_ips_module()->{serial};
 }
 
 sub sysdescr {
     my $self = shift;
-    _fetch_info($self) unless defined $descr;
-    return $descr;
+    return $self->_ips_module()->{descr};
 }
 
 sub model {
-    my $self = shift;
-    _fetch_info($self) unless defined $descr;
-    $descr =~ s/ Security Services Processor//g;
-    $descr =~ s/ /-/g;
-    return $descr;
+    my $self  = shift;
+    my $model = $self->sysdescr();
+    return unless defined $model;
+
+    $model =~ s/ Security Services Processor//g;
+    $model =~ s/ /-/g;
+    return $model;
 }
 
 sub productname {
