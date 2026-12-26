@@ -3037,6 +3037,69 @@ sub walk_context__empty_base__returns_empty : Tests(1) {
     'No base community: no part of the session community is a context');
 }
 
+sub root_ip_probes : Tests(9) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'root_ip_probes');
+  is($info->root_ip_probes(), 10, 'root_ip_probes__default__is_10');
+  is($info->root_ip_probes(3), 3, 'root_ip_probes__set__returns_new_value');
+  is($info->root_ip_probes(),  3, '... and keeps it');
+  is($info->root_ip_probes(0), 0, 'root_ip_probes__zero__is_kept');
+  is($info->root_ip_probes('many'), 10,
+    'root_ip_probes__not_a_number__is_the_default');
+
+  my %args = (AutoSpecify => 0, Session => $test->mock_session);
+  is($test->class->new(%args, RootIpProbes => 25)->root_ip_probes(),
+    25, 'root_ip_probes__constructor_option__is_used');
+  {
+    no warnings 'once';
+    local $SNMP::Info::ROOT_IP_PROBES = 4;
+    is($test->class->new(%args)->root_ip_probes(),
+      4, 'root_ip_probes__package_default_changed__is_used');
+    is($test->class->new(%args, RootIpProbes => 6)->root_ip_probes(),
+      6, 'root_ip_probes__option_and_package_default__option_wins');
+  }
+}
+
+sub private_root_ip_prober : Tests(10) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my (@sent, %answers);
+  no warnings 'redefine';
+  local *SNMP::Info::snmp_connect_ip
+    = sub { push @sent, $_[1]; return $answers{$_[1]} };
+
+  $info->root_ip_probes(2);
+  my $probe = $info->_root_ip_prober();
+  ok(!$probe->($_), 'root_ip_prober__' . ($_ // 'undef') . '__is_skipped')
+    foreach undef, '0.0.0.0', '127.0.0.1', 'router.example.com';
+  $probe->('192.0.2.1') for 1 .. 3;
+  $probe->('2001:db8::1');
+  is($info->error(), undef, 'root_ip_prober__at_the_limit__no_error');
+  $probe->($_) foreach '192.0.2.3', '192.0.2.4';
+  cmp_deeply(\@sent, ['192.0.2.1', '2001:db8::1'],
+    'root_ip_prober__over_the_limit__tries_each_address_once');
+  like($info->error() // '', qr/after 2 addresses.*RootIpProbes/s,
+    '... and names the option');
+
+  @sent = ();
+  $answers{'192.0.2.9'} = 1;
+  ok($info->_root_ip_prober()->('192.0.2.9'),
+    'root_ip_prober__address_answers__is_true');
+
+  $info->root_ip_probes(0);
+  @sent  = ();
+  $probe = $info->_root_ip_prober();
+  $probe->("192.0.2.$_") foreach 1 .. 30;
+  is(scalar @sent, 30, 'root_ip_prober__limit_zero__tries_all');
+
+  local *SNMP::Info::snmp_connect_ip = sub { die "unreadable\n" };
+  ok(!$info->_root_ip_prober()->('192.0.2.400'),
+    'root_ip_prober__unreadable_address__is_skipped');
+}
+
 sub incomplete_walk : Tests(7) {
   my $test = shift;
 
