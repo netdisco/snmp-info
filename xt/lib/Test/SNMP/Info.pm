@@ -1332,6 +1332,29 @@ sub class_call : Tests(2) {
   is($test->{info}->class(), $class, 'Class method returns object class');
 }
 
+sub error_throw__control_characters : Tests(5) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->error_throw("VRF 'a\nb\tc\x1b' is unknown.\n");
+  is($info->error(), "VRF 'a\\x{0a}b\\x{09}c\\x{1b}' is unknown.\n",
+    'error_throw__control_characters_in_a_name__are_escaped');
+  $info->error_throw("Context a\x1b\n");
+  is($info->error(), "Context a\\x{1b}\n",
+    'error_throw__control_character_at_the_end__is_escaped');
+  $info->error_throw("Two at the end\n\n");
+  is($info->error(), "Two at the end\n\n",
+    'error_throw__line_ends_at_the_end__are_kept');
+
+  $info->debug(1);
+  warning_is { $info->error_throw("a\nb\n") } [{carped => 'a\x{0a}b'}],
+    'error_throw__debug__warns_on_one_line';
+  $info->debug(0);
+  $info->error();
+  $info->error_throw('');
+  is($info->error(), '', 'error_throw__empty__is_kept');
+}
+
 sub error_throw : Tests(7) {
   my $test = shift;
 
