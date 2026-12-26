@@ -618,20 +618,25 @@ sub os_ver {
 
 }
 
+# The chassis serial number, else the first module's, without reading the
+# entity table, whose pseudo rows are built from this value.
+sub _unit_serial {
+    my $foundry = shift;
+
+    my $ch_serial = $foundry->ch_serial();
+    return $ch_serial if $ch_serial;
+
+    my $mod_serials = $foundry->snAgentConfigModuleSerialNumber() || {};
+    my ($first) = sort keys %$mod_serials;
+    return unless defined $first;
+    return $mod_serials->{$first} || '';
+}
+
 sub serial {
     my $foundry = shift;
 
-    # Return chassis serial number if available
-    return $foundry->ch_serial() if ( $foundry->ch_serial() );
-
-    # If no chassis serial use first module serial
-    my $mod_serials = $foundry->snAgentConfigModuleSerialNumber() || {};
-
-    foreach my $mod ( sort keys %$mod_serials ) {
-        my $serial = $mod_serials->{$mod} || '';
-        next unless defined $serial;
-        return $serial;
-    }
+    my $unit_serial = $foundry->_unit_serial();
+    return $unit_serial if defined $unit_serial;
 
     # EdgeIron
     my $e_name = $foundry->e_name();
@@ -674,6 +679,12 @@ sub interfaces {
 
 sub set_i_vlan {
     my ($foundry, $vlan, $iid) = @_;
+
+    if ( grep { !defined or !/\A[0-9]+\z/ } $vlan, $iid ) {
+        $foundry->error_throw(
+            "set_i_vlan(vlan, ifIndex): both must be numbers, no change.");
+        return;
+    }
     my $i_vlan = $foundry->i_vlan($iid);
 
     if ( defined $i_vlan ) {
@@ -969,7 +980,7 @@ sub brcd_e_serial {
     foreach my $iid ( keys %$e_idx ) {
 
         if ( $iid == 0 ) {
-            $brcd_e_serial{$iid} = $foundry->serial();
+            $brcd_e_serial{$iid} = scalar $foundry->_unit_serial();
         }
 
         my $serial = $serials->{$iid};
