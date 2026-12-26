@@ -191,7 +191,8 @@ sub _ex_text_address {
 
     return unless defined $raw;
     return $raw if $raw =~ /^\d{1,3}(?:\.\d{1,3}){3}$/;
-    return $raw if $raw =~ /^[0-9a-fA-F:.]*:[0-9a-fA-F:.]*:[0-9a-fA-F:.]*$/;
+    return $raw
+        if $raw =~ /\A[0-9a-fA-F:.]{2,45}\z/ and ( $raw =~ tr/:// ) >= 2;
     return;
 }
 
@@ -843,9 +844,10 @@ sub _qb_bridge_port {
     return $bp;
 }
 
+# Read from the device, as another setter may have changed the cached list
 sub _qb_port_in_list {
     my ( $extreme, $method, $vlan_id, $bp ) = @_;
-    my $lists = $extreme->$method() || {};
+    my $lists = $extreme->$method($vlan_id) || {};
     my $list  = $lists->{$vlan_id}  || [];
     return $list->[ $bp - 1 ];
 }
@@ -859,7 +861,7 @@ sub _qb_port_is_tagged {
 
 sub _qb_set_egress {
     my ( $extreme, $vlan_id, $bp, $member ) = @_;
-    my $egress = $extreme->qb_v_egress() || {};
+    my $egress = $extreme->qb_v_egress($vlan_id) || {};
 
     unless ( defined $egress->{$vlan_id} ) {
         $extreme->error_throw(
