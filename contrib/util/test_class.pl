@@ -44,7 +44,7 @@ my @dump   = ();
 my $debug  = 0;
 my $cache  = 0;
 my $device = '';
-my $comm   = '';
+my $comm   = $ENV{SNMP_COMMUNITY} // '';
 my $ver    = 2;
 my $ignore = 0;
 my $help   = 0;
@@ -177,11 +177,20 @@ if ($cache) {
         require Data::Printer;
     } && eval {
         print "\nDumping cache...\n\n";
-        Data::Printer::p $dev;
+        $dev->Data::Printer::p( print_escapes => 1 );
     };
 }
 
 #--------------------------------
+
+# Control characters as spaces, so that a value cannot affect the terminal
+sub printable {
+    my $value = shift;
+
+    $value = q{} if !defined $value;
+    $value =~ s/[[:cntrl:]]+/ /gx;
+    return $value;
+}
 
 sub test_global {
     my $info   = shift;
@@ -193,7 +202,7 @@ sub test_global {
 	printf "%-20s Does not exist.\n", $method;
 	return 0;
     }
-    $value =~ s/[[:cntrl:]]+/ /gx;
+    $value = printable($value);
     if ( length $value > 60 ) {
 	$value = substr $value, 0, 60;
 	$value .= '...';
@@ -221,12 +230,13 @@ sub test_fn {
     if ( grep {/^$method$/x} @dump ) {
 	$dumped{$method} = 1;
 	foreach my $iid ( keys %{$results} ) {
-	    print "  $iid : ";
+	    print '  ', printable($iid), ' : ';
 	    if ( ref( $results->{$iid} ) eq 'ARRAY' ) {
-		print '[ ', join( ', ', @{ $results->{$iid} } ), ' ]';
+		print '[ ',
+		    join( ', ', map { printable($_) } @{ $results->{$iid} } ), ' ]';
 	    }
 	    else {
-		print $results->{$iid};
+		print printable( $results->{$iid} );
 	    }
 	    print "\n";
 	}
@@ -281,7 +291,9 @@ Device to test against.  No default and a mandatory option.
 
 =item B<-comm>
 
-SNMP community string.  No default and a mandatory option.
+SNMP community string.  Mandatory, unless the environment variable
+C<SNMP_COMMUNITY> holds it.  Other users of the host can read the options of a
+running command, but not its environment.
 
 -comm public
 
