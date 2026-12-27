@@ -19,6 +19,20 @@ sub setup : Tests(setup) {
     });
 }
 
+sub device_type : Tests(+2) {
+    my $test = shift;
+    $test->SUPER::device_type;
+
+    $test->{info}{_id} = "$DEVICES.1";
+    is($test->{info}->device_type(), 'SNMP::Info::Layer7::Viptela',
+        'Controller detected');
+
+    $test->{info}{_description} = 'Linux KEMP 4.14.137 x86_64';
+    $test->{info}{_id} = '.1.3.6.1.4.1.12196.250.10';
+    is($test->{info}->device_type(), 'SNMP::Info::Layer7::Kemp',
+        'Other vendor with the same sysServices keeps its own class');
+}
+
 sub vendor : Tests(1) {
     is(shift->{info}->vendor(), 'cisco', 'Vendor');
 }
@@ -36,10 +50,15 @@ sub os_ver : Tests(2) {
     is($test->{info}->os_ver(), '20.15.1', 'Version read via MIB scalar');
 }
 
-sub model : Tests(6) {
+sub model : Tests(7) {
     my $test = shift;
     my $info = $test->{info};
     is($info->model(), 'vbond', 'vEdge Cloud running vBond');
+
+    # A validator on 26.2.1 reports the sysObjectID of a controller
+    $info->{_id} = "$DEVICES.1";
+    is($info->model(), 'vbond', 'vBond with the vSmart sysObjectID');
+    $info->{_id} = "$DEVICES.12";
 
     $info->{_viptela_services} = '';
     is($info->model(), 'vedgeCloud', 'Plain vEdge Cloud');

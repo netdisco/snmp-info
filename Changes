@@ -1,3 +1,9 @@
+Version 3.986001
+
+  [NEW FEATURES]
+
+  * #723 Cisco Catalyst SD-WAN (Viptela) controller support
+
 Version 3.986000 (2026-12-26)
 
   [ENHANCEMENTS]
@@ -61,10 +67,6 @@ Version 3.986000 (2026-12-26)
   * #754 Check OIDs read from a device before translating them. An instance
     id passed to a method or setter must be numbers separated by dots
   * #755 IEEE802dot11: dot11_cur_tx_pwr_mw accepts only power levels 1 to 8
-
-  [NEW FEATURES]
-
-  * Cisco Catalyst SD-WAN (Viptela) controller support
 
 Version 3.985008 (2026-12-15)
 
