@@ -58,4 +58,47 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub _sensor {
+  my ($test, $serial, $descr) = @_;
+
+  my $info = $test->class->new(
+    'AutoSpecify' => 0,
+    'Session'     => $test->mock_session,
+  );
+  $info->cache({
+    map({("_$_" => 1)} qw(e_id e_name e_model e_serial e_descr)),
+    'store' => {
+      'e_id'     => {1 => 1, 2 => 2},
+      'e_name'   => {1 => 'Chassis', 2 => 'Module'},
+      'e_model'  => {1 => 'ASA5525', 2 => 'ASA5525-IPS'},
+      'e_serial' => {1 => 'CHASSIS', 2 => $serial},
+      'e_descr'  => {1 => 'Chassis', 2 => $descr},
+    },
+  });
+  return $info;
+}
+
+sub identity : Tests(9) {
+  my $test = shift;
+
+  my $descr  = 'ASA 5525-X IPS Security Services Processor';
+  my $first  = $test->_sensor('SERIAL1', $descr);
+  my $second = $test->_sensor('SERIAL2', 'ASA 5545-X IPS');
+
+  is($first->serial(),  'SERIAL1', 'serial__first_device__is_its_own');
+  is($second->serial(), 'SERIAL2', 'serial__second_device__is_its_own');
+  is($first->model(), 'ASA-5525-X-IPS', 'model__first_device__is_its_own');
+  is($second->model(), 'ASA-5545-X-IPS', 'model__second_device__is_its_own');
+  is($first->sysdescr(), $descr, 'sysdescr__after_model__is_unchanged');
+  is($second->sysdescr(), 'ASA 5545-X IPS',
+    'sysdescr__second_device__is_its_own');
+
+  $test->{info}->clear_cache();
+  is($test->{info}->serial(), undef, 'serial__no_ips_module__is_undef');
+  is($test->{info}->model(),  undef, 'model__no_ips_module__is_undef');
+
+  $first->clear_cache();
+  is($first->serial(), undef, 'serial__after_clear_cache__is_read_again');
+}
+
 1;

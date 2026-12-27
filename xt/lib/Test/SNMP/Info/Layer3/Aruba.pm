@@ -126,4 +126,99 @@ sub os_ver : Tests(3) {
     q(No description returns undef OS version));
 }
 
+sub i_vlan_membership__shared_vlan : Tests(3) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $ssid  = sub { join '.', length $_[0], map {ord} split //, $_[0] };
+  my $bssid = '0.1.2.3.4.5';
+  my $rows  = {
+    aruba_ap_bssid_ssid => {
+      "$bssid.1.0.0.0.0.0.1" => 'Staff', "$bssid.2.0.0.0.0.0.2" => 'Guest',
+      "$bssid.3.0.0.0.0.0.3" => 'Staff', "$bssid.3.0.0.0.0.0.4" => 'Guest',
+    },
+    aruba_ssid_vlan => {
+      $ssid->('Staff') . '.10' => 1, $ssid->('Guest') . '.10' => 1,
+      $ssid->('Guest') . '.20' => 1,
+    },
+    aruba_if_vlan_member => {},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+  no warnings 'redefine';
+  local *SNMP::Info::Layer3::i_vlan_membership = sub { return {} };
+
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{"$bssid.1"}, [10],
+    'i_vlan_membership__vlan_of_two_ssids__is_listed_on_the_first');
+  cmp_bag($members->{"$bssid.2"}, [10, 20],
+    'i_vlan_membership__vlan_of_two_ssids__is_listed_on_the_second');
+  cmp_bag($members->{"$bssid.3"}, [10, 20],
+    'i_vlan_membership__radio_with_both_ssids__lists_the_vlan_once');
+}
+
+sub i_vlan_membership__controller : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $ssid  = sub { join '.', length $_[0], map {ord} split //, $_[0] };
+  my $bssid = '0.1.2.3.4.5';
+  my $rows  = {
+    aruba_ap_bssid_ssid => {
+      "$bssid.1.0.0.0.0.0.1" => 'Staff', "$bssid.2.0.0.0.0.0.2" => 'Staff',
+      "$bssid.1.0.0.0.0.0.3" => 'Guest', "$bssid.3.0.0.0.0.0.4" => 'Other',
+    },
+    aruba_ssid_vlan => {
+      $ssid->('Staff') . '.10' => 1, $ssid->('Staff') . '.11' => 1,
+      $ssid->('Guest') . '.20' => 1, $ssid->('Staff') . '.5000' => 1,
+    },
+    aruba_if_vlan_member => {'10.3' => 1, '20.3' => 1},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+  no warnings 'redefine';
+  local *SNMP::Info::Layer3::i_vlan_membership = sub { return {} };
+
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{3}, [10, 20], 'i_vlan_membership__port__lists_its_vlans');
+  cmp_bag($members->{"$bssid.1"}, [10, 11, 20],
+    'i_vlan_membership__radio_with_two_ssids__lists_the_vlans_of_both');
+  cmp_bag($members->{"$bssid.2"}, [10, 11],
+    'i_vlan_membership__radio_with_one_ssid__lists_only_its_vlans');
+  ok(!exists $members->{"$bssid.3"},
+    'i_vlan_membership__ssid_without_vlans__is_not_listed');
+}
+
+sub at_paddr__client_with_two_addresses : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'at_paddr', 'at_netaddr');
+  my $client = '2.0.94.0.83.1';
+  my $ap     = '2.0.94.0.83.200';
+  my $rows   = {
+    aruba_user_bssid => {
+      "$client.192.0.2.10"    => pack('H*', '02005e0053c8'),
+      "$client.198.51.100.20" => pack('H*', '02005e0053c8'),
+      '2.0.94.0.83.2.192.0.2.30' => pack('H*', '02005e0053c8'),
+    },
+    aruba_ap_ip => {$ap => '192.0.2.1', '2.0.94.0.83.201' => '0.0.0.0'},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+
+  my $macs = $info->at_paddr();
+  my $ips  = $info->at_netaddr();
+  my @pairs
+    = map {"$macs->{$_} $ips->{$_}"} grep { $ips->{$_} } keys %{$macs};
+  cmp_bag(\@pairs, [
+    '02:00:5e:00:53:01 192.0.2.10', '02:00:5e:00:53:01 198.51.100.20',
+    '02:00:5e:00:53:02 192.0.2.30', '02:00:5e:00:53:c8 192.0.2.1',
+  ], 'at_paddr__client_with_two_addresses__has_a_row_for_each');
+  cmp_bag([keys %{$ips}], [grep { $ips->{$_} } keys %{$macs}],
+    'at_netaddr__rows__have_the_keys_of_at_paddr');
+  is($ips->{'2.0.94.0.83.201'}, undef,
+    'at_netaddr__access_point_without_an_address__has_no_row');
+}
+
 1;

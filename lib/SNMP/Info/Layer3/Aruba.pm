@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -187,7 +187,7 @@ sub model {
     my $aruba = shift;
     my $id    = $aruba->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
 
     return $model;
@@ -514,10 +514,10 @@ sub i_vlan_membership {
 	my $ssid_vlans = $aruba->aruba_ssid_vlan();
 	my $if_vlans   = $aruba->aruba_if_vlan_member();
 
-	my %vlan_essid;
+	my %essid_vlans;
 
-	# Create a hash of vlan and textual ssid
-	# Possible to have more than one vlan per ssid
+	# Create a hash of textual ssid and its vlans
+	# An ssid can have several vlans, and a vlan several ssids
 	foreach my $oid ( keys %$ssid_vlans ) {
 		my @parts   = split( /\./, $oid );
 		my $ssidlen = shift(@parts);
@@ -526,8 +526,9 @@ sub i_vlan_membership {
 		# Remove any control chars
 		$ssid =~ s/[[:cntrl:]]//g;
 		my $vlan = shift(@parts);
+		next unless defined $vlan and $vlan >= 1 and $vlan <= 4094;
 
-		$vlan_essid{$vlan} = $ssid;
+		push( @{ $essid_vlans{$ssid} }, $vlan );
 	}
 
 	my $i_vlan_membership = {};
@@ -545,10 +546,14 @@ sub i_vlan_membership {
 		my @parts = split( /\./, $oid );
 		my $idx   = join( ".", @parts[ 0 .. 6 ] );
 
-		my @vlans = grep { $vlan_essid{$_} eq $ssid } keys %vlan_essid;
-		foreach my $vlan (@vlans) {
-			push( @{ $i_vlan_membership->{$idx} }, $vlan );
-		}
+		my $vlans = $essid_vlans{$ssid} or next;
+
+		# The radios of an SSID share one list; a second SSID gets a copy
+		my $listed = $i_vlan_membership->{$idx} || $vlans;
+		my %seen   = map { $_ => 1 } @$listed;
+		my @added  = grep { !$seen{$_} } @$vlans;
+		$i_vlan_membership->{$idx}
+			= @added ? [ @$listed, @added ] : $listed;
 	}
 	return $i_vlan_membership;
 }
@@ -1157,47 +1162,46 @@ sub e_parent {
 # We also use the controller's knowledge of the APs' MAC and
 # IP addresses to augment the data.
 
+# A station has a row in nUserApBSSID for each of its addresses, indexed by
+# MAC and IP address. Both methods key a station row by that whole index, so
+# every address keeps its own row.
 sub at_paddr {
     my $aruba    = shift;
-    my $user_mac = $aruba->aruba_user_bssid();
-
-    my $ap_ip      = $aruba->aruba_ap_ip();
+    my $user_mac = $aruba->aruba_user_bssid() || {};
+    my $ap_ip    = $aruba->aruba_ap_ip()      || {};
 
     my %at_paddr;
     foreach my $idx ( keys %$user_mac ) {
-	$idx =~ s/(.\d+){4}$//;
-	my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
-	next unless $mac;
-	$at_paddr{$idx} = $mac;
+        my @parts = split( /\./, $idx );
+        next unless @parts >= 6;
+        $at_paddr{$idx}
+            = join( ":", map { sprintf "%02x", $_ } @parts[ 0 .. 5 ] );
     }
 
     foreach my $idx ( keys %$ap_ip ) {
         next if ( $ap_ip->{$idx} eq '0.0.0.0' );
-	my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
-	$at_paddr{$idx} = $mac;
+        my $mac = join( ":", map { sprintf "%02x", $_ } split /\./, $idx );
+        $at_paddr{$idx} = $mac;
     }
     return \%at_paddr;
 }
 
 sub at_netaddr {
     my $aruba    = shift;
-    my $user_mac = $aruba->aruba_user_bssid();
-
-    my $ap_ip      = $aruba->aruba_ap_ip();
+    my $user_mac = $aruba->aruba_user_bssid() || {};
+    my $ap_ip    = $aruba->aruba_ap_ip()      || {};
 
     my %at_netaddr;
 
     foreach my $idx ( keys %$ap_ip ) {
-	next if ( $ap_ip->{$idx} eq '0.0.0.0' );
-	$at_netaddr{$idx} = $ap_ip->{$idx};
+        next if ( $ap_ip->{$idx} eq '0.0.0.0' );
+        $at_netaddr{$idx} = $ap_ip->{$idx};
     }
     foreach my $idx ( keys %$user_mac ) {
-	my @parts = split( /\./, $idx );
-	my $iid = join( ".", splice( @parts, 0, 6 ) );
-	my $ip = join( ".", @parts );
-	next unless ( $ip =~ /^(\d+\.){3}(\d+)$/ );
-	next if ( $idx eq '0.0.0.0' );
-	$at_netaddr{$iid} = $ip;
+        my @parts = split( /\./, $idx );
+        my $ip    = join( ".", @parts[ 6 .. $#parts ] );
+        next unless ( $ip =~ /^(\d+\.){3}(\d+)$/ );
+        $at_netaddr{$idx} = $ip;
     }
     return \%at_netaddr;
 }
@@ -1801,11 +1805,14 @@ mappings.
 
 =item $aruba->at_paddr()
 
-Adds MAC addresses extracted from the index of C<nUserApBSSID>.
+Adds MAC addresses extracted from the index of C<nUserApBSSID>. A station
+row is keyed by that whole index, MAC and IP address, so a station with
+several addresses has a row for each.
 
 =item $aruba->at_netaddr()
 
-Adds IP addresses extracted from the index of C<nUserApBSSID>.
+Adds IP addresses extracted from the index of C<nUserApBSSID>, keyed as
+C<at_paddr()>.
 
 =back
 

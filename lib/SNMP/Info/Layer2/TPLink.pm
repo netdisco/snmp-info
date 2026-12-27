@@ -41,7 +41,7 @@ use SNMP::Info::EtherLike;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,
@@ -395,7 +395,7 @@ sub _tp_vlan_ports {
     my $port_map = $tp->_tp_port_map();
     my %seen;
     foreach my $vlan ( keys %$lists ) {
-        foreach my $port ( _tp_expand_port_list( $lists->{$vlan} ) ) {
+        foreach my $port ( _tp_expand_port_list( $lists->{$vlan}, $port_map ) ) {
             my $iid = $port_map->{$port};
             $seen{$iid}{$vlan} = 1 if defined $iid;
         }
@@ -408,18 +408,27 @@ sub _tp_vlan_ports {
     return \%out;
 }
 
+# A range lists only the ports the switch has, the keys of $port_map
+sub _tp_ports_in_range {
+    my ( $port_map, $prefix, $first, $last ) = @_;
+
+    return grep {
+        /^\Q$prefix\E(\d+)$/ and $1 >= $first and $1 <= $last
+    } keys %$port_map;
+}
+
 sub _tp_expand_port_list {
-    my $list = shift;
+    my ( $list, $port_map ) = @_;
 
     return () unless defined $list;
     my @ports;
     foreach my $token ( split /,/, $list ) {
         $token =~ s/^\s+|\s+$//g;
         if ( $token =~ m{^(\d+/\d+/)(\d+)-(\d+)$} ) {
-            push @ports, map {"$1$_"} $2 .. $3;
+            push @ports, _tp_ports_in_range( $port_map, $1, $2, $3 );
         }
         elsif ( $token =~ /^LAG(\d+)-(\d+)$/ ) {
-            push @ports, map {"LAG$_"} $1 .. $2;
+            push @ports, _tp_ports_in_range( $port_map, 'LAG', $1, $2 );
         }
         elsif ( $token =~ m{^(?:\d+/\d+/\d+|LAG\d+)$} ) {
             push @ports, $token;
@@ -725,8 +734,11 @@ sub qb_fw_port {
     return \%out;
 }
 
-# dot1qTpFdbPort carries front-panel port numbers, but Netdisco looks
-# fw_port values up in bp_index(), which is keyed by ifIndex.
+# Consumers map fw_port values to interfaces through bp_index(), so each
+# value must be a bp_index key. dot1dBasePortIfIndex comes in two layouts:
+# keyed by ifIndex (49153 => 49153) on some firmware, keyed by bridge port
+# number (1 => 49153, as BRIDGE-MIB defines it) on others. The forwarding
+# table reports front-panel port numbers in both.
 sub fw_port {
     my $tp      = shift;
     my $partial = shift;
@@ -736,6 +748,7 @@ sub fw_port {
     my $interfaces = $tp->interfaces() || {};
     my $bp_index   = $tp->bp_index()    || {};
     my $port_map   = $tp->_tp_port_map();
+    my %bp_of_if   = reverse %$bp_index;
 
     my %out;
     foreach my $idx ( keys %$fw ) {
@@ -745,6 +758,12 @@ sub fw_port {
         my $ifindex;
         if ( $portval =~ /^\d+$/ ) {
             next if $portval == 0;
+
+            # Already a bridge port that bp_index resolves
+            if ( exists $bp_index->{$portval} ) {
+                $out{$idx} = $portval;
+                next;
+            }
             $ifindex = $tp->_tp_bridge_port_ifindex( $portval, $port_map );
             if ( !defined $ifindex and exists $interfaces->{$portval} ) {
                 $ifindex = $portval;
@@ -755,6 +774,14 @@ sub fw_port {
         }
         else {
             $ifindex = $port_map->{$portval};
+        }
+
+        # bp_index keyed by bridge port: hand back the bridge port
+        if (    defined $ifindex
+            and !exists $bp_index->{$ifindex}
+            and exists $bp_of_if{$ifindex} )
+        {
+            $ifindex = $bp_of_if{$ifindex};
         }
 
         $out{$idx} = defined $ifindex ? $ifindex : $portval;
@@ -1052,12 +1079,15 @@ C<speed-1Gigabps> or C<auto>.
 
 =item $tplink->fw_port()
 
-Returns reference to hash of forwarding table entries port interface
-identifier (iid). Values come from C<qb_fw_port> (Q-BRIDGE or the TP-Link
-dynamic table) or else BRIDGE-MIB. Port 0 (not learned) is dropped. A port
+Returns reference to hash of forwarding table entries port, as keys of
+C<bp_index>. Values come from C<qb_fw_port> (Q-BRIDGE or the TP-Link
+dynamic table) or else BRIDGE-MIB. Port 0 (not learned) is dropped. A
+number that is already a C<bp_index> key is kept: this is the standard
+layout, C<dot1dBasePortIfIndex> keyed by bridge port. Otherwise a port
 number resolves to the single C<u/s/number> interface (ambiguous on a
-stack), else an existing ifIndex, else C<bp_index>. Unresolved values stay
-as reported.
+stack), else an existing ifIndex, else C<bp_index>; when C<bp_index> is
+keyed by bridge port the resolved ifIndex is turned back into its bridge
+port. Unresolved values stay as reported.
 
 =item $tplink->qb_fw_port()
 

@@ -34,6 +34,7 @@ use warnings;
 use Test::Class::Most attributes => [qw/class mock_session todo_methods/];
 use Test::MockObject::Extends;
 use File::Find 'find';
+use POSIX ();
 use Path::Class 'dir';
 use File::Slurper 'read_lines';
 use Class::Inspector;
@@ -674,6 +675,22 @@ sub _getnext_in_order {
   $vars->[2] = $data->{$vars->[1]};
   push @{$sess->{_getnext_served}}, $vars->[1];
   return (wantarray() ? $vars : $vars->[2]);
+}
+
+# True when the code returns within the given number of seconds. It runs in a
+# child process, so that a slow call cannot hold up the suite.
+sub finishes_within {
+  my ($test, $seconds, $code) = @_;
+
+  my $pid = fork // die "Cannot fork: $!";
+  if (!$pid) {
+    local $SIG{ALRM} = 'DEFAULT';
+    alarm $seconds;
+    my $ok = eval { $code->(); 1 };
+    POSIX::_exit($ok ? 0 : 1);
+  }
+  waitpid $pid, 0;
+  return $? == 0;
 }
 
 # For testing purposes assume sets worked

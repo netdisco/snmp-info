@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -85,7 +85,7 @@ sub model {
     my $ckp = shift;
     my $id = $ckp->id;
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if (defined $ckp->product_name) {
         return $ckp->product_name;

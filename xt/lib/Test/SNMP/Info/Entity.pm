@@ -139,6 +139,21 @@ sub entity_derived_serial : Tests(4) {
     undef, q(No data returns undef serial));
 }
 
+# A class that builds its own e_descr returns every row it has, whatever the
+# instance asked for
+sub entity_derived_serial__no_description : Tests(2) {
+  my $test = shift;
+
+  no warnings qw(redefine once);
+  local *SNMP::Info::Entity::e_descr
+    = sub { return {54 => 'Serial#: 23456'} };
+  my $serial;
+  warnings_are { $serial = $test->{info}->entity_derived_serial() } [],
+    'entity_derived_serial__row_without_description__does_not_warn';
+  is($serial, '23456',
+    'entity_derived_serial__row_without_description__reads_the_next');
+}
+
 sub entity_derived_os_ver : Tests(3) {
   my $test = shift;
 

@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, $DEBUG, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -213,7 +213,7 @@ sub model {
         return;
     }
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return $id unless defined $model;
 
@@ -301,15 +301,22 @@ sub i_vlan {
     my $types = $juniper->i_type() || {};
 
     # If given a partial it will be an ifIndex, we need to use dot1dBasePort
-    my $if_partial = $partial;
     if ($partial) {
         my %r_index = reverse %$index;
         $partial = $r_index{$partial};
     }
 
     my $old_index = $juniper->jnx_v_index() || {};
-    my $untagged  = scalar keys %$old_index
-        ? $juniper->i_vlan_membership_untagged($if_partial) || {}
+
+    # The membership tables use VLAN indexes, so read the full tables even
+    # when the caller requests a single interface.
+    my $untagged
+        = scalar keys %$old_index
+        ? $juniper->i_vlan_membership_untagged() || {}
+        : {};
+    my $membership
+        = scalar keys %$old_index
+        ? $juniper->i_vlan_membership() || {}
         : {};
     my $i_pvid = $juniper->qb_i_vlan($partial) || {};
     my $i_vlan = $juniper->SUPER::i_vlan() || {};
@@ -322,7 +329,7 @@ sub i_vlan {
             next;
         }
         $i_vlan->{$ifindex} = $juniper->_pvid_vlan( $i_pvid->{$bport},
-            $old_index, $untagged->{$ifindex} );
+            $old_index, $untagged->{$ifindex}, $membership->{$ifindex} );
     }
 
     # add in i_logical_unit
@@ -339,15 +346,20 @@ sub i_vlan {
 }
 
 # ELS returns the VLAN ID in dot1qPvid. Pre-ELS releases differ: 10.4
-# returns the jnxExVlanTable index, 12.3 the VLAN ID. Prefer the reading the
-# port's untagged membership confirms, else keep the index translation.
+# returns the jnxExVlanTable index, 12.3 the VLAN ID. Prefer untagged
+# membership, then full membership when neither candidate is untagged.
+# If neither table resolves the collision, keep the index translation.
 sub _pvid_vlan {
-    my ( $juniper, $pvid, $old_index, $untagged ) = @_;
+    my ( $juniper, $pvid, $old_index, $untagged, $membership ) = @_;
 
     my $translated = $old_index->{$pvid};
     return $pvid unless defined $translated;
 
-    my %member = map { $_ => 1 } grep {defined} @{ $untagged || [] };
+    my %untagged = map { $_ => 1 } grep {defined} @{ $untagged || [] };
+    return $translated if $untagged{$translated};
+    return $pvid       if $untagged{$pvid};
+
+    my %member = map { $_ => 1 } grep {defined} @{ $membership || [] };
     return $pvid if $member{$pvid} and !$member{$translated};
     return $translated;
 }
@@ -498,18 +510,22 @@ sub _e_virtual_index {
     my $containers = $juniper->jnxContainersWithin()         || {};
     my $members    = $juniper->jnxVirtualChassisMemberRole() || {};
 
+    # Both are small numbers: 20 container types and 20 members at most in
+    # the devices seen or documented
+    my @member_ids = grep { $_ <= 255 } keys %$members;
+
     my %v_index;
     foreach my $key ( keys %$containers ) {
-        foreach my $member ( keys %$members ) {
+        foreach my $member ( $key <= 255 ? @member_ids : () ) {
 
             # Virtual chassis members start at zero
-            $member++;
+            my $slot = $member + 1;
 
             # We will be duplicating and eliminating some keys,
             # but this is for the benefit of e_parent()
             my $index = sprintf( "%02d", $key )
-                . sprintf( "%02d", $member ) . "0000";
-            my $iid = "$key\.$member\.0\.0";
+                . sprintf( "%02d", $slot ) . "0000";
+            my $iid = "$key\.$slot\.0\.0";
             $v_index{$iid} = $index;
         }
         unless ( $containers->{$key} ) {
@@ -540,12 +556,12 @@ sub e_index {
 
     my $contents   = $juniper->jnxContentsDescr() || {};
     my $containers = $juniper->jnxContainersDescr() || {};
-    my $virtuals   = $juniper->_e_virtual_index() || {};
     my $is_virtual = $juniper->_e_is_virtual();
 
     # Format into consistent integer format so that numeric sorting works
     my %e_index;
     if ($is_virtual) {
+	my $virtuals = $juniper->_e_virtual_index();
 	foreach my $key ( keys %$virtuals ) {
 	    $e_index{$key} = $virtuals->{$key};
 	}
@@ -1027,10 +1043,11 @@ sub _jnx_vrf_context {
     my ( $juniper, $name ) = @_;
 
     return if !defined $name or $name eq q() or $name eq 'default';
+    ( my $prefix = $name ) =~ s/%/%%/g;
     return {
         kind => 'vrf',
         id   => $name,
-        v2c  => "$name\@%s",
+        v2c  => "$prefix\@%s",
         v3   => $name,
     };
 }
@@ -1129,11 +1146,12 @@ sub _jnx_vlan_context {
     my ( $instance, $vlan ) = @_;
 
     my $name = "${instance}::$vlan";
+    ( my $prefix = $name ) =~ s/%/%%/g;
     return {
         kind     => 'vlan',
         id       => $vlan,
         instance => $instance,
-        v2c      => "$name\@%s",
+        v2c      => "$prefix\@%s",
         v3       => $name,
     };
 }

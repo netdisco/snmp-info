@@ -84,6 +84,27 @@ sub model : Tests(3) {
   is($test->{info}->model(), undef, q(No description returns undef model));
 }
 
+sub i_vlan__tagged_ports : Tests(2) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my $rows = {
+    wf_csmacd_cct  => {1 => 11, 2 => 12, 3 => 13},
+    wf_csmacd_mtu  => {1 => 1600, 2 => 1600, 3 => 1518},
+    wf_csmacd_line => {1 => 101, 2 => 102, 3 => 101},
+    wf_vlan_port   => {a => 101, b => 101, c => 101, d => 103, e => 101},
+    wf_global_vlan_id => {a => 20, b => 10, c => 10, d => 30, e => 5000},
+    wf_local_vlan_id  => {a => 21},
+  };
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+
+  my $vlans = $info->i_vlan();
+  is($vlans->{11}, '10,20', 'i_vlan__tagged_port__lists_each_vlan_once');
+  cmp_deeply($vlans, {11 => ignore(), 12 => '', 21 => 20},
+    'i_vlan__other_rows__are_as_before');
+}
+
 sub os_ver : Tests(3) {
   my $test = shift;
 
@@ -93,6 +114,39 @@ sub os_ver : Tests(3) {
   $test->{info}->clear_cache();
   is($test->{info}->os_ver(), undef,
     q(No description returns undef OS version));
+}
+
+sub root_ip : Tests(5) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'root_ip');
+  my $prime = sub {
+    my %rows = @_;
+    $info->{"_$_"} = 1 foreach keys %rows;
+    $info->{store}{$_} = $rows{$_} foreach grep { ref $rows{$_} } keys %rows;
+    $info->{"_$_"} = $rows{$_} foreach grep { !ref $rows{$_} } keys %rows;
+  };
+  $prime->(ospf_rtr_id => '192.0.2.200');
+  my (@sent, $answers);
+  no warnings 'redefine';
+  local *SNMP::Info::ip_index = sub { return {map { $_ => 0 } 10 .. 40} };
+  local *SNMP::Info::ip_table
+    = sub { return {map { $_ => "192.0.2.$_" } 10 .. 40} };
+  local *SNMP::Info::snmp_connect_ip
+    = sub { push @sent, $_[1]; return $_[1] eq $answers };
+
+  $answers = '192.0.2.12';
+  is($info->root_ip(), '192.0.2.12', 'root_ip__one_answers__is_returned');
+
+  ($answers, @sent) = ('none');
+  is($info->root_ip(), undef, 'root_ip__none_answers__is_undef');
+  is(scalar @sent, 10, 'root_ip__none_answers__stops_at_10');
+
+  $info->root_ip_probes(12);
+  @sent = ();
+  $info->root_ip();
+  is(scalar @sent, 12, 'root_ip__limit_raised__is_used');
 }
 
 1;

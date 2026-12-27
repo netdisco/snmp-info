@@ -2,7 +2,7 @@ NAME
     SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 VERSION
-    SNMP::Info - Version 3.985008
+    SNMP::Info - Version 3.986000
 
 AUTHOR
     SNMP::Info is maintained by team of Open Source authors headed by Eric
@@ -1208,6 +1208,7 @@ USAGE
                                    'BulkWalk'          => 1,
                                    'BulkRepeaters'     => 20,
                                    'LoopDetect'        => 1,
+                                   'RootIpProbes'      => 10,
                                    'IgnoreNetSNMPConf' => 1,
                                    'DestHost'          => 'myrouter',
                                    'Community'         => 'public',
@@ -1342,6 +1343,17 @@ USAGE
             (default 'partial'. Callers that rewrite stored data from a
             table should set 'undef' rather than rely on the default.)
 
+        RootIpProbes
+            How many addresses root_ip() tries before it gives up. It reads
+            candidate addresses from the device and sends each an SNMP GET
+            with the community of this object, SNMPv1 or v2c included, so a
+            device chooses where the community is sent. Each address that
+            does not answer costs the session's default timeout and retries.
+
+            Set to 0 to try every address.
+
+            (default 10)
+
         IgnoreNetSNMPConf
             Net-SNMP version 5.0 and higher read configuration files,
             snmp.conf or snmp.local.conf, from /etc/snmp, /usr/share/snmp,
@@ -1397,7 +1409,7 @@ USAGE
             Pass in a HashRef to prime the cache of retrieved data. Useful
             for creating an instance in "Offline" mode from a previously
             dumped cache. See also the cache() method to retrieve a cache
-            after running actual queries.
+            after running actual queries, and for the keys that are read.
 
         OTHER
             All other arguments are passed to SNMP::Session.
@@ -1775,7 +1787,13 @@ USAGE
         Returns a HashRef of all cached data in this object. There will be a
         "store" key for table data and then one key for each leaf.
 
-        Optionally sets the cache parameters if passed a HashRef.
+        Optionally sets the cache parameters if passed a HashRef in that
+        form. Other keys, those that are neither "store" nor start with an
+        underscore, are ignored.
+
+    $info->_prime_cache(cache)
+        Copies the "store" and the keys that start with an underscore, which
+        is what cache() returns, from a HashRef to the object.
 
     $info->bulkwalk([1|0])
         Returns if bulkwalk is currently turned on for this object.
@@ -1796,6 +1814,11 @@ USAGE
         Returns whether the "BulkBackoff" option is on for this object, 1
         unless set to a false value. Optionally sets it. 0 restores the
         3.980000 behavior.
+
+    $info->root_ip_probes([number])
+        Returns how many addresses root_ip() tries, $ROOT_IP_PROBES when
+        unset or not a whole number. Optionally sets it. 0 is no limit. See
+        the "RootIpProbes" constructor option.
 
     $info->incomplete_walk(['partial'|'undef'])
         Returns the "IncompleteWalk" mode of this object, 'partial' when
@@ -2689,9 +2712,17 @@ SNMP::INFO INTERNALS
         Default 1. Set to false to disable RetryNoSuch option for
         SNMP::Session. Or see method in new() to do it on an object scope.
 
+    $MAX_PORT_LIST_OCTETS
+        Default 4096, which is 32768 ports. munge_port_list() returns undef
+        for a longer port list.
+
     $REPEATERS
         Default 20. MaxRepeaters for BULKWALK operations. See "perldoc SNMP"
         for more info. Can change by passing "BulkRepeaters" option in new()
+
+    $ROOT_IP_PROBES
+        Default 10. How many addresses root_ip() tries. Can change by
+        passing "RootIpProbes" option in new()
 
     $BACKOFF_FLOOR
         Default 5. The lowest MaxRepeaters value a bulkwalk is retried with
@@ -2846,8 +2877,22 @@ SNMP::INFO INTERNALS
         If the element has a value of '1', then that port is included in the
         set of ports; the port is not included if it has a value of '0'.
 
+        Returns undef for a list longer than $MAX_PORT_LIST_OCTETS.
+
     munge_null()
         Removes control characters from a string.
+
+    _valid_oid(value)
+        Returns true when the value is a numeric OID within the SMIv2
+        limits: 1 to 128 sub-identifiers, the numbers between the dots, each
+        at most 4294967295. A leading dot is optional.
+
+    _translate_oid(value)
+        Translates an OID to its MIB name, or a MIB name to its OID, like
+        "SNMP::translateObj". Use it for values read from a device. Returns
+        undef for a value that does not translate, and for anything other
+        than an OID that passes "_valid_oid" or a name of at most 127
+        characters with no module or instance.
 
     munge_e_type()
         Takes an OID and return the object name if the right MIB is loaded.
@@ -2982,6 +3027,11 @@ SNMP::INFO INTERNALS
         See "Partial Table Fetches" in SNMP::Info.
 
         These methods return data as a reference to a hash.
+
+    $info->_valid_instance(method,oid,iid)
+        Returns true when the instance id is dotted decimal and, appended to
+        the numeric OID, still passes "_valid_oid". Otherwise throws an
+        error and returns false.
 
     $info->_walk_setup(\%w)
         Fills in the walk state for one "_load_attr" call: the qualified and
@@ -3159,6 +3209,12 @@ SNMP::INFO INTERNALS
 
     $info->snmp_connect_ip(ip)
         Returns true or false based upon snmp connectivity to an IP.
+
+    $info->_root_ip_prober()
+        Returns a sub for one root_ip() call. Given an address, it returns
+        whether the address answers SNMP. It tries each address once, and
+        none after root_ip_probes() of them. Anything but an IP address, and
+        the unspecified and loopback addresses of IPv4, are not tried.
 
     modify_port_list(portlist,offset,replacement)
         Replaces the specified bit in a port_list array and returns the

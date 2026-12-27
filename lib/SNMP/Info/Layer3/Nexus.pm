@@ -45,7 +45,7 @@ our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
 @SNMP::Info::Layer3::Nexus::EXPORT_OK = qw//;
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 # NOTE: Order creates precedence
 #       Example: v_name exists in Bridge.pm and CiscoVTP.pm
@@ -419,7 +419,7 @@ sub model {
 		return;
 	}
 
-	my $model = &SNMP::translateObj($id);
+	my $model = SNMP::Info::_translate_oid($id);
 
 	return $id unless defined $model;
 

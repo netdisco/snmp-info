@@ -94,6 +94,33 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub i_ssidlist : Tests(3) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'i_ssidlist');
+
+  my @leaves = qw(airespace_apif_oride airespace_ess_ssid
+    airespace_ess_radio_pol airespace_ess_status);
+  $info->{"_$_"} = 1 foreach @leaves;
+  my $store = $info->{store};
+  $store->{airespace_apif_oride} = {'1.0' => 'disable', '1.1' => 'disable'};
+  $store->{airespace_apif_type}  = {'1.0' => 'dot11a', '1.1' => 'dot11b'};
+  $store->{airespace_ess_ssid}   = {1 => 'Staff', 2 => 'Guest', 3 => 'Off'};
+  $store->{airespace_ess_radio_pol} = {1 => 'dot11a', 2 => 'all', 3 => 'all'};
+  $store->{airespace_ess_status}
+    = {1 => 'enable', 2 => 'enable', 3 => 'disable'};
+  my $expected = {
+    '1.0.1' => 'Staff', '1.0.2' => 'Guest', '1.1.2' => 'Guest',
+  };
+  cmp_deeply($info->i_ssidlist(), $expected,
+    'i_ssidlist__no_override__lists_ssids_the_radio_policy_allows');
+
+  $store->{airespace_apif_type}{'1.1'} = 'dot11(';
+  cmp_deeply(scalar(eval { $info->i_ssidlist() }), $expected,
+    'i_ssidlist__punctuation_in_radio_type__is_plain_text');
+}
+
 sub layers : Tests(2) {
   my $test = shift;
 

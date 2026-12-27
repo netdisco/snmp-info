@@ -57,11 +57,38 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub device_type : Tests(5) {
+  my $test = shift;
+
+  is($test->{info}->device_type(),
+    'SNMP::Info::Layer3::C1300', 'Catalyst 1300 selects the C1300 class');
+
+  my @cases = (
+    [ 'Catalyst 1200 Series Smart Switch, 48-port GE, PoE, 4x10G SFP+ (C1200-48P-4X)',
+      '.1.3.6.1.4.1.9.1.3225', 'SNMP::Info::Layer3::C1300', 'Catalyst 1200' ],
+    [ 'Catalyst 1300X Series Managed Switch, 24GE+4SFP28,PoE',
+      '.1.3.6.1.4.1.9.1.3413', 'SNMP::Info::Layer3::C1300', 'Catalyst 1300X' ],
+    [ 'Cisco IOS Software, Catalyst 1300 Series Managed Switch look-alike',
+      '.1.3.6.1.4.1.9.1.3242', 'SNMP::Info::Layer3::CiscoSwitch',
+      'A description that only contains the series name' ],
+    [ 'Catalyst 1000 Series Managed Switch',
+      '.1.3.6.1.4.1.9.1.3242', 'SNMP::Info::Layer3::CiscoSwitch',
+      'Another Catalyst series' ],
+  );
+  foreach my $case (@cases) {
+    my ($descr, $id, $class, $name) = @$case;
+    $test->{info}->clear_cache();
+    $test->{info}->cache(
+      {'_layers' => 6, '_description' => $descr, '_id' => $id, 'store' => {}});
+    is($test->{info}->device_type(), $class, "$name selects $class");
+  }
+}
+
 sub os : Tests(2) {
   my $test = shift;
 
   can_ok($test->{info}, 'os');
-  is($test->{info}->os(), 'IOS', q(OS returns 'IOS'));
+  is($test->{info}->os(), 'ros', q(OS returns 'ros'));
 }
 
 sub vendor : Tests(2) {
@@ -71,11 +98,29 @@ sub vendor : Tests(2) {
   is($test->{info}->vendor(), 'Cisco', q(Vendor returns 'Cisco'));
 }
 
-sub model : Tests(2) {
+sub model : Tests(4) {
   my $test = shift;
 
   can_ok($test->{info}, 'model');
-  is($test->{info}->model(), 'C130048T4X', q(Model is expected value));
+  is($test->{info}->model(), 'C130048T4X',
+    q(Model comes from sysObjectID without entity data));
+
+  my %entity = (
+    '_e_parent' => 1, '_e_class' => 1, '_e_model' => 1,
+    'store' => {
+      'e_parent' => {67109120 => 0, 67109121 => 67109120},
+      'e_class'  => {67109120 => 'chassis', 67109121 => 'module'},
+      'e_model'  => {67109120 => 'C1300-48T-4X', 67109121 => 'SFP-10G'},
+    },
+  );
+  $test->{info}->cache(\%entity);
+  is($test->{info}->model(), 'C1300-48T-4X',
+    q(Model is the chassis model name));
+
+  $entity{store}{e_model}{67109120} = '';
+  $test->{info}->cache(\%entity);
+  is($test->{info}->model(), 'C130048T4X',
+    q(Empty chassis model name falls back to sysObjectID));
 }
 
 sub os_ver : Tests(6) {

@@ -33,6 +33,8 @@ use strict;
 use warnings;
 use Test::Class::Most parent => 'My::Test::Class';
 
+use File::Find ();
+use File::Slurper 'read_lines';
 use SNMP::Info;
 
 sub constructor : Tests(+3) {
@@ -380,6 +382,38 @@ sub loopdetect : Tests(4) {
     'Loopdetect off');
 }
 
+sub cache__keys : Tests(8) {
+  my $test = shift;
+  my %dump = (
+    _name   => 'Cached Name',
+    store   => {i_name => {1 => 'Port 1'}},
+    Offline => 0,
+    munge   => 'text',
+    globals => {name => 'sysDescr'},
+  );
+  my $info = $test->class->new(AutoSpecify => 0, Offline => 1,
+    Session => $test->mock_session, Cache => {%dump});
+
+  is($info->offline(), 1, 'new__cache_with_an_option_key__keeps_the_option');
+  is($info->name(), 'Cached Name', 'new__cache__primes_scalars');
+  cmp_deeply($info->store(), $dump{store}, 'new__cache__primes_tables');
+
+  $info->clear_cache();
+  my $cache = $info->cache({%dump});
+  is($info->offline(), 1, 'cache__option_key__keeps_the_option');
+  is($info->name(), 'Cached Name', 'cache__other_keys__leave_the_object_alone');
+  cmp_deeply($cache, {_name => 'Cached Name', store => $dump{store}},
+    'cache__returns_what_it_kept');
+
+  $info->cache({store => 'text'});
+  cmp_deeply($info->store(), $dump{store},
+    'cache__store_is_not_a_hash__is_not_used');
+  my $copy = $test->class->new(AutoSpecify => 0, Offline => 1,
+    Session => $test->mock_session, Cache => $info->cache());
+  cmp_deeply($copy->cache(), $info->cache(),
+    'new__cache_from_cache__is_the_same');
+}
+
 sub device_type : Tests(+12) {
   my $test = shift;
   $test->SUPER::device_type();
@@ -495,6 +529,32 @@ sub device_type : Tests(+12) {
   $test->{info}->clear_cache();
 
   # We will test each specific subclass, so no need to check that logic here
+}
+
+sub device_type__docsis_description : Tests(5) {
+  my $test  = shift;
+  my $info  = $test->{info};
+  my $modem = '<<HW_REV: 1.0; VENDOR: Acme; Inc; BOOTR: 2.1; '
+    . 'SW_REV: 3.2; MODEL: CM100>>';
+  my %cases = (
+    "Cable Modem $modem" => 'SNMP::Info::DocsisCM',
+    "<<HW_REV: \n$modem" => 'SNMP::Info::DocsisCM',
+    lc $modem            => 'SNMP::Info::DocsisCM',
+    '<<HW_REV: 1.0; VENDOR: Acme; MODEL: CM100>>' => 'SNMP::Info::Layer2',
+  );
+  my $classify = sub {
+    $info->clear_cache();
+    $info->cache({'_layers' => 2, '_description' => shift, '_id' => '.1.3'});
+    return $info->device_type();
+  };
+  foreach my $descr (sort keys %cases) {
+    is($classify->($descr), $cases{$descr},
+      "device_type__docsis_fields__$cases{$descr}");
+  }
+
+  my $long = '<<HW_REV: ' . '; VENDOR: ; BOOTR: ; SW_REV: ; MODEL: ' x 400;
+  ok($test->finishes_within(5, sub { $classify->($long) }),
+    'device_type__long_description__finishes');
 }
 
 sub error : Tests(7) {
@@ -1121,6 +1181,22 @@ sub munge_bits : Tests(2) {
     '00010110', 'SNMP2 BITS field to ASCII bit string');
 }
 
+sub counters64__big_int : Tests(8) {
+  my $test = shift;
+  my $info = $test->{info};
+  local $SNMP::Info::BIGINT = 1;
+
+  foreach my $kind (qw(octet pkts_ucast pkts_multi pkts_bcast)) {
+    foreach my $direction (qw(in out)) {
+      my $method = "i_${kind}_${direction}64";
+      $info->{"_$method"} = 1;
+      $info->{store}{$method} = {1 => '18446744073709551615'};
+      isa_ok($info->$method()->{1},
+        'Math::BigInt', "${method}__big_int__value");
+    }
+  }
+}
+
 sub munge_counter64 : Tests(4) {
   my $test = shift;
 
@@ -1152,6 +1228,19 @@ SKIP: {
   }
 }
 
+sub munge_counter64__big_int : Tests(5) {
+  local $SNMP::Info::BIGINT = 1;
+
+  my $largest = '18446744073709551615';
+  is(SNMP::Info::munge_counter64($largest),
+    $largest, 'munge_counter64__largest_counter__is_kept');
+  is(SNMP::Info::munge_counter64('0'), '0', 'munge_counter64__zero__is_kept');
+  foreach my $value ('1e5', 'text', '1' x 21) {
+    ok(SNMP::Info::munge_counter64($value)->is_nan,
+      "munge_counter64__${value}__is_not_a_number");
+  }
+}
+
 sub munge_i_up : Tests(4) {
   my $test = shift;
 
@@ -1160,6 +1249,17 @@ sub munge_i_up : Tests(4) {
   is(SNMP::Info::munge_i_up(),  undef,            'No arg returns undef');
   is(SNMP::Info::munge_i_up(4), 'unknown',        'Unknown status');
   is(SNMP::Info::munge_i_up(7), 'lowerLayerDown', 'Lower layer down status');
+}
+
+sub munge_port_list__length : Tests(4) {
+  is_deeply(SNMP::Info::munge_port_list("\x00\x81"),
+    [split //, '0000000010000001'], 'munge_port_list__is_one_item_per_port');
+  is_deeply(SNMP::Info::munge_port_list(''),
+    [], 'munge_port_list__empty__is_an_empty_list');
+  is(scalar @{SNMP::Info::munge_port_list("\x00" x 4096)},
+    32_768, 'munge_port_list__4096_octets__is_read');
+  is(SNMP::Info::munge_port_list("\x00" x 4097),
+    undef, 'munge_port_list__over_4096_octets__is_undef');
 }
 
 sub munge_port_list : Tests(6) {
@@ -1242,6 +1342,141 @@ sub munge_e_type : Tests(3) {
   # Bogus OID
   is(SNMP::Info::munge_e_type('.100.3.6.1.2.1.11.4'),
     '.100.3.6.1.2.1.11.4', 'OID returned when unable to translate');
+}
+
+# An OID has at most 128 numbers, each at most 4294967295 (RFC 2578).
+my $OID_AT_LIMIT   = '.1.3.6.1' . '.7' x 124;
+my $OID_OVER_LIMIT = "$OID_AT_LIMIT.7";
+my %INVALID_OID = (
+  'over_128_numbers'         => $OID_OVER_LIMIT,
+  'number_over_32_bits'      => '.1.3.6.1.4294967296',
+  'name_with_numbers'        => 'ifDescr.1',
+  'module_name_with_numbers' => 'IF-MIB::ifDescr.1',
+  'name_over_127_characters' => 'a' x 128,
+  'trailing_newline'         => ".1.3.6.1\n",
+  'empty_string'             => q{},
+);
+
+sub private_valid_oid : Tests(7) {
+  my $test = shift;
+
+  can_ok($test->{info}, '_valid_oid');
+  ok(SNMP::Info::_valid_oid($OID_AT_LIMIT),
+    'valid_oid__128_numbers__is_true');
+  ok(SNMP::Info::_valid_oid('1.3.6.1.4.1.4294967295'),
+    'valid_oid__no_leading_dot_and_largest_number__is_true');
+  ok(!SNMP::Info::_valid_oid($OID_OVER_LIMIT),
+    'valid_oid__129_numbers__is_false');
+  ok(!SNMP::Info::_valid_oid('.1.3.4294967296'),
+    'valid_oid__number_over_32_bits__is_false');
+  ok(!SNMP::Info::_valid_oid('sysDescr'), 'valid_oid__name__is_false');
+  ok(!SNMP::Info::_valid_oid(undef),      'valid_oid__undef__is_false');
+}
+
+sub private_translate_oid : Tests(13) {
+  my $test = shift;
+
+  can_ok($test->{info}, '_translate_oid');
+  is(SNMP::Info::_translate_oid('.1.3.6.1.2.1.11.4'),
+    'snmpInBadCommunityNames', 'translate_oid__known_oid__returns_name');
+  is(SNMP::Info::_translate_oid('snmpInBadCommunityNames'),
+    '.1.3.6.1.2.1.11.4', 'translate_oid__bare_name__returns_oid');
+
+  my @native;
+  no warnings 'redefine';
+  local *SNMP::translateObj = sub { push @native, $_[0]; return 'called' };
+
+  is(SNMP::Info::_translate_oid($OID_AT_LIMIT),
+    'called', 'translate_oid__128_numbers__is_translated');
+  @native = ();
+
+  foreach my $case (sort keys %INVALID_OID) {
+    is(SNMP::Info::_translate_oid($INVALID_OID{$case}),
+      undef, "translate_oid__${case}__returns_undef");
+  }
+  my @list = SNMP::Info::_translate_oid(undef);
+  cmp_deeply(\@list, [undef], 'translate_oid__undef__returns_one_undef');
+  cmp_deeply(\@native, [], '... and none of them was translated');
+}
+
+# Values read from a device are translated by _translate_oid. The arguments
+# listed here come from the library's own code.
+sub translate_obj_callers : Tests(1) {
+  my %own_argument = map { $_ => 1 } (
+    '$cap_leaf,', "'lldpXMedRemCapCurrent',", "'ENTITY-MIB::entPhysicalClass',",
+    '$oid', '$oid,0,1', '$list_attr', '$leaf_name', '$value',
+  );
+
+  my @direct;
+  File::Find::find({
+    no_chdir => 1,
+    wanted   => sub {
+      return unless /[.]pm\z/;
+      foreach my $line (read_lines($_)) {
+        next if $line =~ /^\s*#/;
+        next unless $line =~ /SNMP::translateObj\s*\(\s*([^\s)]+)/;
+        push @direct, "$_: $line" unless $own_argument{$1};
+      }
+    },
+  }, 'lib');
+  cmp_deeply(\@direct, [],
+    'translateObj__in_lib__is_called_only_on_own_arguments');
+}
+
+# Runs the code with a session whose requests are recorded, never sent.
+sub _recorded_requests {
+  my ($test, $code) = @_;
+  my $sess = $test->mock_session;
+  my @sent;
+  my @methods = qw(get getnext bulkwalk set);
+  foreach my $method (@methods) {
+    $sess->mock($method, sub {
+      push @sent, $method;
+      $_[1]->[2] = 'ENDOFMIBVIEW' if $method eq 'getnext';
+      return;
+    });
+  }
+  $test->{info}->error();
+  my $result = $code->($test->{info});
+  my $error  = $test->{info}->error();
+  My::Test::Class->can("mock_$_")->($sess) foreach @methods;
+  return ($result, $error, \@sent);
+}
+
+sub invalid_instance : Tests(24) {
+  my $test = shift;
+
+  # ifAlias is a column of 11 numbers, which leaves 117 for the instance
+  my $fits     = join '.', (1) x 117;
+  my %instance = (
+    'past_128_numbers' => "$fits.1",
+    'not_numeric'      => 'abc',
+    'large_number'     => '4294967296',
+  );
+  my %request = (
+    'load_attr'   => sub { my $iid = shift; sub { $_[0]->i_alias($iid) } },
+    'make_setter' =>
+      sub { my $iid = shift; sub { $_[0]->set_i_alias('x', $iid) } },
+    'set_multi' => sub {
+      my $iid = shift;
+      sub { $_[0]->set_multi([['i_alias', $iid, 'x']]) }
+    },
+  );
+
+  foreach my $name (sort keys %request) {
+    foreach my $case (sort keys %instance) {
+      my (undef, $error, $sent)
+        = $test->_recorded_requests($request{$name}->($instance{$case}));
+      cmp_deeply($sent, [], "${name}__instance_${case}__sends_nothing");
+      like($error, qr/not a valid instance/, '... and reports why');
+    }
+    my (undef, undef, $sent)
+      = $test->_recorded_requests($request{$name}->($fits));
+    ok(scalar @{$sent}, "${name}__instance_fills_128_numbers__is_sent");
+    (undef, undef, $sent)
+      = $test->_recorded_requests($request{$name}->('.3'));
+    ok(scalar @{$sent}, "${name}__leading_dot__is_sent");
+  }
 }
 
 sub resolve_desthost : Tests(6) {
@@ -1330,6 +1565,29 @@ sub class_call : Tests(2) {
 
   can_ok($test->{info}, 'class');
   is($test->{info}->class(), $class, 'Class method returns object class');
+}
+
+sub error_throw__control_characters : Tests(5) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->error_throw("VRF 'a\nb\tc\x1b' is unknown.\n");
+  is($info->error(), "VRF 'a\\x{0a}b\\x{09}c\\x{1b}' is unknown.\n",
+    'error_throw__control_characters_in_a_name__are_escaped');
+  $info->error_throw("Context a\x1b\n");
+  is($info->error(), "Context a\\x{1b}\n",
+    'error_throw__control_character_at_the_end__is_escaped');
+  $info->error_throw("Two at the end\n\n");
+  is($info->error(), "Two at the end\n\n",
+    'error_throw__line_ends_at_the_end__are_kept');
+
+  $info->debug(1);
+  warning_is { $info->error_throw("a\nb\n") } [{carped => 'a\x{0a}b'}],
+    'error_throw__debug__warns_on_one_line';
+  $info->debug(0);
+  $info->error();
+  $info->error_throw('');
+  is($info->error(), '', 'error_throw__empty__is_kept');
 }
 
 sub error_throw : Tests(7) {
@@ -1521,12 +1779,12 @@ sub private_set : Tests(12) {
   is($test->{info}{_name}, undef, '... and now cache is cleared');
 
   # 4 element array
-  my $arg_array = ['name', 'TestName', 0];
+  my $arg_array = ['name', 0, 'TestName'];
   is($test->{info}->_set($arg_array),
     1, 'Valid array reference name _set() returned 1');
 
   # Reference to an array of 4 element arrays, also see set_multi
-  my $arg_aoa = [['name', 'TestName', 0]];
+  my $arg_aoa = [['name', 0, 'TestName']];
   is($test->{info}->_set($arg_aoa),
     1, 'Valid array of arrays reference name _set() returned 1');
 
@@ -1623,17 +1881,17 @@ sub set_multi : Tests(3) {
  # could be improved. The multi_set method is meant for use similar to a
  # database transaction where all sets must be completed in one atomic operation
   my $multi_set = [
-    ['i_up_admin',    2,            3],
-    ['i_description', 'Port Down',  3],
-    ['ifDescr',       'Test Descr', 4],
+    ['i_up_admin',    3, 2],
+    ['i_description', 3, 'Port Down'],
+    ['ifDescr',       4, 'Test Descr'],
   ];
 
   is($test->{info}->set_multi($multi_set), 1, 'Valid multi_set() returned 1');
 
   $multi_set = [
-    ['i_up_admin',    2,           3],
-    ['i_description', 'Port Down', 3],
-    ['bogus_set',     'What?',     4],
+    ['i_up_admin',    3, 2],
+    ['i_description', 3, 'Port Down'],
+    ['bogus_set',     4, 'What?'],
   ];
 
   is($test->{info}->set_multi($multi_set),
@@ -2925,6 +3183,69 @@ sub walk_context__empty_base__returns_empty : Tests(1) {
 
   is($test->_fresh_community_info('', 'x@')->_walk_context(), '',
     'No base community: no part of the session community is a context');
+}
+
+sub root_ip_probes : Tests(9) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'root_ip_probes');
+  is($info->root_ip_probes(), 10, 'root_ip_probes__default__is_10');
+  is($info->root_ip_probes(3), 3, 'root_ip_probes__set__returns_new_value');
+  is($info->root_ip_probes(),  3, '... and keeps it');
+  is($info->root_ip_probes(0), 0, 'root_ip_probes__zero__is_kept');
+  is($info->root_ip_probes('many'), 10,
+    'root_ip_probes__not_a_number__is_the_default');
+
+  my %args = (AutoSpecify => 0, Session => $test->mock_session);
+  is($test->class->new(%args, RootIpProbes => 25)->root_ip_probes(),
+    25, 'root_ip_probes__constructor_option__is_used');
+  {
+    no warnings 'once';
+    local $SNMP::Info::ROOT_IP_PROBES = 4;
+    is($test->class->new(%args)->root_ip_probes(),
+      4, 'root_ip_probes__package_default_changed__is_used');
+    is($test->class->new(%args, RootIpProbes => 6)->root_ip_probes(),
+      6, 'root_ip_probes__option_and_package_default__option_wins');
+  }
+}
+
+sub private_root_ip_prober : Tests(10) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  my (@sent, %answers);
+  no warnings 'redefine';
+  local *SNMP::Info::snmp_connect_ip
+    = sub { push @sent, $_[1]; return $answers{$_[1]} };
+
+  $info->root_ip_probes(2);
+  my $probe = $info->_root_ip_prober();
+  ok(!$probe->($_), 'root_ip_prober__' . ($_ // 'undef') . '__is_skipped')
+    foreach undef, '0.0.0.0', '127.0.0.1', 'router.example.com';
+  $probe->('192.0.2.1') for 1 .. 3;
+  $probe->('2001:db8::1');
+  is($info->error(), undef, 'root_ip_prober__at_the_limit__no_error');
+  $probe->($_) foreach '192.0.2.3', '192.0.2.4';
+  cmp_deeply(\@sent, ['192.0.2.1', '2001:db8::1'],
+    'root_ip_prober__over_the_limit__tries_each_address_once');
+  like($info->error() // '', qr/after 2 addresses.*RootIpProbes/s,
+    '... and names the option');
+
+  @sent = ();
+  $answers{'192.0.2.9'} = 1;
+  ok($info->_root_ip_prober()->('192.0.2.9'),
+    'root_ip_prober__address_answers__is_true');
+
+  $info->root_ip_probes(0);
+  @sent  = ();
+  $probe = $info->_root_ip_prober();
+  $probe->("192.0.2.$_") foreach 1 .. 30;
+  is(scalar @sent, 30, 'root_ip_prober__limit_zero__tries_all');
+
+  local *SNMP::Info::snmp_connect_ip = sub { die "unreadable\n" };
+  ok(!$info->_root_ip_prober()->('192.0.2.400'),
+    'root_ip_prober__unreadable_address__is_skipped');
 }
 
 sub incomplete_walk : Tests(7) {
