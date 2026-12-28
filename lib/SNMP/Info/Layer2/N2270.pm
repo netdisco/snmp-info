@@ -42,7 +42,7 @@ use SNMP::Info::Airespace;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,
@@ -80,7 +80,7 @@ sub model {
     my $n2270 = shift;
     my $id    = $n2270->id();
     return unless defined $id;
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
     $model =~ s/^sreg-WLANSecuritySwitch//i;
 

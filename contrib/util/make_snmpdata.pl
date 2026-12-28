@@ -39,7 +39,7 @@ use SNMP;
 local $| = 1;
 
 my $mibdirs = ['/usr/local/share/snmp/mibs'];
-my $comm    = 'public';
+my $comm    = $ENV{SNMP_COMMUNITY} // 'public';
 my $ver     = '2c';
 my $dev;
 my $ignore = 0;
@@ -162,9 +162,11 @@ Options:
 
 =item B<-community>
 
-SNMP Community, either 1 or 2c.  Defaults to version 2c
+SNMP community string.  Defaults to the environment variable
+C<SNMP_COMMUNITY>, or C<public> without it.  Other users of the host can read
+the options of a running command, but not its environment.
 
--community 2c
+-community public
 
 =item B<-device>
 

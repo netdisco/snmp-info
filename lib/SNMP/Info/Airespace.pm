@@ -39,7 +39,7 @@ use SNMP::Info;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::MIBS,
@@ -692,7 +692,9 @@ sub i_ssidlist {
             next unless defined $status;
             next if ( $status =~ /disable/ );
             my $policy = $ssid_policy->{$idx};
-            next unless $policy =~ /$ap_type/ or $policy =~ /all/;
+            next
+                unless index( $policy, $ap_type ) >= 0
+                or $policy =~ /all/;
 
             $i_ssidlist{"$iid.$idx"} = $ssid;
         }

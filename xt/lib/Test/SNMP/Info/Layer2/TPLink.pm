@@ -620,6 +620,22 @@ sub i_vlan_membership : Tests(5) {
     q(Partial limits the result to one port));
 }
 
+sub private_tp_expand_port_list : Tests(4) {
+  my %known = map { $_ => 1 } '1/0/1', '1/0/2', '1/0/10', '2/0/1', 'LAG1',
+    'LAG3';
+  my %cases = (
+    '1/0/1-10'      => ['1/0/1', '1/0/10', '1/0/2'],
+    '1/0/2-500'     => ['1/0/10', '1/0/2'],
+    'LAG2-3, 2/0/1' => ['2/0/1', 'LAG3'],
+    '1/0/10-2'      => [],
+  );
+  foreach my $list (sort keys %cases) {
+    my @ports = SNMP::Info::Layer2::TPLink::_tp_expand_port_list($list, \%known);
+    cmp_bag(\@ports, $cases{$list},
+      "tp_expand_port_list__${list}__lists_known_ports");
+  }
+}
+
 sub i_vlan_membership_untagged : Tests(3) {
   my $test = shift;
   my $info = $test->{info};
@@ -658,7 +674,7 @@ sub _tp_bridge_port_ifindex : Tests(4) {
     undef, q(A number only matching as a suffix does not resolve));
 }
 
-sub fw_port : Tests(11) {
+sub fw_port : Tests(15) {
   my $test = shift;
   my $info = $test->{info};
 
@@ -712,6 +728,40 @@ sub fw_port : Tests(11) {
   is($text->{'1.2.3.4.5.6'}, 'Tunnel1',
     q(Unknown text port stays as reported));
 
+  # dot1dBasePortIfIndex keyed by bridge port (1 => 49153), as BRIDGE-MIB
+  # defines it: values must stay bridge ports, the keys of bp_index.
+  delete $info->{_fw_port};
+  delete $info->{store}{fw_port};
+  $test->prime_fdb({
+    '1.8.0.39.251.118.93'    => 1,
+    '1.24.3.115.157.158.198' => 18,
+  });
+  $info->{store}{bp_index} = {map { $_ => 49152 + $_ } 1 .. 18};
+  is_deeply(
+    $info->fw_port(),
+    {'1.8.0.39.251.118.93' => 1, '1.24.3.115.157.158.198' => 18},
+    q(Bridge port that is a bp_index key is kept)
+  );
+
+  $test->prime_fdb({'1.1.2.3.4.5.6' => 49157});
+  $info->{store}{bp_index} = {map { $_ => 49152 + $_ } 1 .. 18};
+  is_deeply($info->fw_port(), {'1.1.2.3.4.5.6' => 5},
+    q(ifIndex is turned back into its bridge port));
+
+  delete $info->{store}{qb_fw_port};
+  delete $info->{_qb_fw_port};
+  $info->{_tpl2BridgeManageDynPort} = 1;
+  $info->{store}{tpl2BridgeManageDynPort}
+    = {'0.10.235.1.2.3.10' => '1/0/7'};
+  is_deeply($info->fw_port(), {'10.0.10.235.1.2.3' => 7},
+    q(Vendor table u/s/p resolves to the bridge port));
+
+  my $bridge_port = $info->fw_port()->{'10.0.10.235.1.2.3'};
+  is($info->bp_index()->{$bridge_port},
+    49159, q(Every value resolves through bp_index));
+
+  delete $info->{_tpl2BridgeManageDynPort};
+  delete $info->{store}{tpl2BridgeManageDynPort};
   delete $info->{_fw_port};
   delete $info->{store}{fw_port};
   $info->clear_cache();

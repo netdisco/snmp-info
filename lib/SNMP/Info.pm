@@ -24,10 +24,12 @@ use NetAddr::IP::Lite ':lower';
 
 our
     ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG, %SPEED_MAP,
+     $MAX_PORT_LIST_OCTETS,
      $NOSUCH, $BIGINT, $REPEATERS,
-     $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES);
+     $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES,
+     $ROOT_IP_PROBES);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 =head1 NAME
 
@@ -35,7 +37,7 @@ SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 =head1 VERSION
 
-SNMP::Info - Version 3.985008
+SNMP::Info - Version 3.986000
 
 =head1 AUTHOR
 
@@ -1455,6 +1457,7 @@ as in the example below and SYNOPSIS, to catch syntax errors.
                            'BulkWalk'          => 1,
                            'BulkRepeaters'     => 20,
                            'LoopDetect'        => 1,
+                           'RootIpProbes'      => 10,
                            'IgnoreNetSNMPConf' => 1,
                            'DestHost'          => 'myrouter',
                            'Community'         => 'public',
@@ -1586,6 +1589,18 @@ Any other value is treated as C<'partial'>.
 (default C<'partial'>. Callers that rewrite stored data from a table should
 set C<'undef'> rather than rely on the default.)
 
+=item RootIpProbes
+
+How many addresses C<root_ip()> tries before it gives up. It reads candidate
+addresses from the device and sends each an SNMP GET with the community of
+this object, SNMPv1 or v2c included, so a device chooses where the community
+is sent. Each address that does not answer costs the session's default timeout
+and retries.
+
+Set to C<0> to try every address.
+
+(default 10)
+
 =item IgnoreNetSNMPConf
 
 Net-SNMP version 5.0 and higher read configuration files, snmp.conf or
@@ -1646,7 +1661,8 @@ also the C<cache()> and C<offline()> methods.
 
 Pass in a HashRef to prime the cache of retrieved data. Useful for creating an
 instance in C<Offline> mode from a previously dumped cache. See also the
-C<cache()> method to retrieve a cache after running actual queries.
+C<cache()> method to retrieve a cache after running actual queries, and for
+the keys that are read.
 
 =item OTHER
 
@@ -1737,7 +1753,7 @@ sub new {
         delete $sess_args{IncompleteWalk};
     }
 
-    foreach my $option (qw(BulkOrderCheck BulkBackoff)) {
+    foreach my $option (qw(BulkOrderCheck BulkBackoff RootIpProbes)) {
         next unless defined $args{$option};
         $new_obj->{$option} = $args{$option};
         delete $sess_args{$option};
@@ -1754,7 +1770,7 @@ sub new {
     }
 
     if ( defined $args{Cache} and ref {} eq ref $args{Cache} ) {
-        $new_obj->{$_} = $args{Cache}->{$_} for keys %{$args{Cache}};
+        $new_obj->_prime_cache( $args{Cache} );
         delete $sess_args{Cache};
     }
 
@@ -1870,6 +1886,7 @@ sub update {
     delete $sess_args{IncompleteWalk};
     delete $sess_args{BulkOrderCheck};
     delete $sess_args{BulkBackoff};
+    delete $sess_args{RootIpProbes};
     delete $sess_args{IgnoreNetSNMPConf};
     delete $sess_args{BigInt};
     delete $sess_args{MibDirs};
@@ -2513,7 +2530,9 @@ sub offline {
 Returns a HashRef of all cached data in this object. There will be a C<store>
 key for table data and then one key for each leaf.
 
-Optionally sets the cache parameters if passed a HashRef.
+Optionally sets the cache parameters if passed a HashRef in that form. Other
+keys, those that are neither C<store> nor start with an underscore, are
+ignored.
 
 =cut
 
@@ -2522,7 +2541,7 @@ sub cache {
     my $data = shift;
 
     if ( defined $data and ref {} eq ref $data ) {
-        $self->{$_} = $data->{$_} for keys %$data;
+        $self->_prime_cache($data);
     }
 
     my $cache = { store => $self->{store} };
@@ -2532,6 +2551,21 @@ sub cache {
         $cache->{$key} = $self->{$key};
     }
     return $cache;
+}
+
+=item $info->_prime_cache(cache)
+
+Copies the C<store> and the keys that start with an underscore, which is what
+C<cache()> returns, from a HashRef to the object.
+
+=cut
+
+sub _prime_cache {
+    my ( $self, $data ) = @_;
+
+    $self->{$_} = $data->{$_} foreach grep {/^_/} keys %$data;
+    $self->{store} = $data->{store} if ref {} eq ref $data->{store};
+    return;
 }
 
 =item $info->bulkwalk([1|0])
@@ -2604,6 +2638,23 @@ sub bulk_backoff {
     return ( defined $self->{BulkBackoff} and !$self->{BulkBackoff} )
         ? 0
         : 1;
+}
+
+=item $info->root_ip_probes([number])
+
+Returns how many addresses C<root_ip()> tries, C<$ROOT_IP_PROBES> when unset
+or not a whole number. Optionally sets it. C<0> is no limit. See the
+C<RootIpProbes> constructor option.
+
+=cut
+
+sub root_ip_probes {
+    my $self   = shift;
+    my $probes = shift;
+
+    $self->{RootIpProbes} = $probes if defined $probes;
+    my $set = $self->{RootIpProbes};
+    return ( defined $set and $set =~ /\A[0-9]+\z/ ) ? $set : $ROOT_IP_PROBES;
 }
 
 =item $info->incomplete_walk(['partial'|'undef'])
@@ -2894,7 +2945,9 @@ sub device_type {
 
         return $objtype unless ( defined $desc and length($desc) );
 
-        $objtype = 'SNMP::Info::Layer3::C1300' if $desc =~ /Catalyst 1300 Series Managed Switch/;
+        $objtype = 'SNMP::Info::Layer3::C1300'
+            if $desc
+            =~ /^Catalyst 1(?:200|300X?) Series (?:Smart|Managed) Switch/;
         $objtype = 'SNMP::Info::Layer3::C3550' if $desc =~ /(C3550|C3560)/;
         $objtype = 'SNMP::Info::Layer3::C4000' if $desc =~ /Catalyst 4[05]00/;
         $objtype = 'SNMP::Info::Layer3::Foundry' if $desc =~ /foundry/i;
@@ -3196,7 +3249,9 @@ sub device_type {
         # Generic DOCSIS Cable Modem override
         # If sysDescr follows the DOCSIS standard
         $objtype = 'SNMP::Info::DocsisCM'
-            if ( $desc =~ /<<HW_REV: .*; VENDOR: .*; BOOTR: .*; SW_REV: .*; MODEL: .*>>/i);
+            if ( $desc =~ /\A(?>.*?<<HW_REV:[ ])(?>.*?;[ ]VENDOR:[ ])
+                (?>.*?;[ ]BOOTR:[ ])(?>.*?;[ ]SW_REV:[ ])
+                (?>.*?;[ ]MODEL:[ ]).*>>/ix );
 
         # Generic device classification based upon sysObjectID
         if (    ( $objtype eq 'SNMP::Info::Layer2' )
@@ -3460,6 +3515,7 @@ sub specify {
     $sub_obj->{walk_target}    = $self->{walk_target};
     $sub_obj->{BulkOrderCheck} = $self->{BulkOrderCheck};
     $sub_obj->{BulkBackoff}    = $self->{BulkBackoff};
+    $sub_obj->{RootIpProbes}   = $self->{RootIpProbes};
 
     $self->debug()
         and print "SNMP::Info::specify() - Changed Class to $device_type.\n";
@@ -4781,7 +4837,7 @@ Sample %MUNGE:
     'i_octet_out64'      => \&munge_counter64,
     'i_pkts_ucast_in64'  => \&munge_counter64,
     'i_pkts_ucast_out64' => \&munge_counter64,
-    'i_pkts_mutli_in64'  => \&munge_counter64,
+    'i_pkts_multi_in64'  => \&munge_counter64,
     'i_pkts_multi_out64' => \&munge_counter64,
     'i_pkts_bcast_in64'  => \&munge_counter64,
     'i_pkts_bcast_out64' => \&munge_counter64,
@@ -4927,6 +4983,15 @@ see method in new() to do it on an object scope.
 
 $NOSUCH = 1;
 
+=item $MAX_PORT_LIST_OCTETS
+
+Default 4096, which is 32768 ports.  C<munge_port_list()> returns undef for a
+longer port list.
+
+=cut
+
+$MAX_PORT_LIST_OCTETS = 4096;
+
 =item $REPEATERS
 
 Default 20.  MaxRepeaters for BULKWALK operations.  See C<perldoc SNMP> for
@@ -4935,6 +5000,15 @@ more info.  Can change by passing L</BulkRepeaters> option in new()
 =cut
 
 $REPEATERS = 20;
+
+=item $ROOT_IP_PROBES
+
+Default 10.  How many addresses C<root_ip()> tries.  Can change by passing
+L</RootIpProbes> option in new()
+
+=cut
+
+$ROOT_IP_PROBES = 10;
 
 =item $BACKOFF_FLOOR
 
@@ -5316,8 +5390,10 @@ sub munge_counter64 {
     my $counter = shift;
     return          unless defined $counter;
     return $counter unless $BIGINT;
-    my $bigint = Math::BigInt->new($counter);
-    return $bigint;
+
+    # A Counter64 has at most 20 digits
+    return Math::BigInt->bnan() unless $counter =~ /\A[0-9]{1,20}\z/;
+    return Math::BigInt->new($counter);
 }
 
 =item munge_i_up()
@@ -5350,15 +5426,19 @@ to an array of binary values each array element representing a port.
 If the element has a value of '1', then that port is included in the set of
 ports; the port is not included if it has a value of '0'.
 
+Returns undef for a list longer than C<$MAX_PORT_LIST_OCTETS>.
+
 =cut
 
 sub munge_port_list {
     my $oct = shift;
     return unless defined $oct;
 
-    my $list = [ split( //, unpack( "B*", $oct ) ) ];
+    return if length $oct > $MAX_PORT_LIST_OCTETS;
 
-    return $list;
+    # Integers, as one-character strings take twice the memory
+    ( my $bits = unpack 'B*', $oct ) =~ tr/01/\0\1/;
+    return [ unpack 'C*', $bits ];
 }
 
 =item munge_null()
@@ -5375,6 +5455,45 @@ sub munge_null {
     return $text;
 }
 
+=item _valid_oid(value)
+
+Returns true when the value is a numeric OID within the SMIv2 limits: 1 to 128
+sub-identifiers, the numbers between the dots, each at most 4294967295. A
+leading dot is optional.
+
+=cut
+
+# RFC 2578 section 3.5 sets both limits
+sub _valid_oid {
+    my $value = shift;
+
+    return 0 unless defined $value;
+    return 0 unless $value =~ /\A\.?([0-9]+(?:\.[0-9]+){0,127})\z/;
+    return !grep { $_ > 4_294_967_295 } split /\./, $1;
+}
+
+=item _translate_oid(value)
+
+Translates an OID to its MIB name, or a MIB name to its OID, like
+C<SNMP::translateObj>. Use it for values read from a device. Returns undef
+for a value that does not translate, and for anything other than an OID that
+passes C<_valid_oid> or a name of at most 127 characters with no module or
+instance.
+
+=cut
+
+sub _translate_oid {
+    my $value = shift;
+    my $translated;
+
+    if ( _valid_oid($value)
+        or ( defined $value and $value =~ /\A[A-Za-z][A-Za-z0-9_-]{0,126}\z/ ) )
+    {
+        $translated = SNMP::translateObj($value);
+    }
+    return $translated;
+}
+
 =item munge_e_type()
 
 Takes an OID and return the object name if the right MIB is loaded.
@@ -5386,7 +5505,7 @@ sub munge_e_type {
     return unless $oid;
     return $oid if $oid =~ m/^\.0/;
 
-    my $name = &SNMP::translateObj($oid);
+    my $name = _translate_oid($oid);
     return $name if defined($name);
     return $oid;
 }
@@ -5523,6 +5642,12 @@ sub error_throw {
     my $error = shift;
 
     return unless defined $error;
+
+    # Names read from a device keep the message on one line
+    my $line_ends = q{};
+    $line_ends .= "\n" while $error =~ s/\n\z//;
+    $error =~ s/([[:cntrl:]])/sprintf '\\x{%02x}', ord $1/ge;
+    $error .= $line_ends;
     $self->{error} = $error;
 
     if ( $self->debug() ) {
@@ -5768,6 +5893,13 @@ sub _set {
             $oid =~ s/_/-/g;
         }
 
+        my $numeric_oid
+            = $oid =~ /^\.?\d/ ? $oid : SNMP::translateObj($oid);
+        return
+            if length $list_iid
+            and !$self->_valid_instance( "_set($list_attr)",
+            defined $numeric_oid ? $numeric_oid : '0', $list_iid );
+
         $var_list->[0] = $oid;
 
         $self->debug()
@@ -5828,6 +5960,7 @@ sub _make_setter {
 
         my $sess = $self->session();
         return unless defined $sess;
+        return unless $self->_valid_instance( $method, $set_oid, $iid );
 
         $set_oid .= "$iid";
 
@@ -5982,6 +6115,11 @@ sub _load_attr {
             return;
         }
 
+        return
+            if defined $partial
+            and length $partial
+            and !$self->_valid_instance( $method, $oid, $partial );
+
         # So devices speaking SNMP v.1 are not supposed to give out
         # data from SNMP2, but most do.  Net-SNMP, being very precise
         # will tell you that the SNMP OID doesn't exist for the device.
@@ -6016,6 +6154,26 @@ sub _load_attr {
         $self->_walk_rows($w);
         return $self->_walk_finish($w);
     }
+}
+
+=item $info->_valid_instance(method,oid,iid)
+
+Returns true when the instance id is dotted decimal and, appended to the
+numeric OID, still passes C<_valid_oid>. Otherwise throws an error and returns
+false.
+
+=cut
+
+sub _valid_instance {
+    my ( $self, $method, $oid, $iid ) = @_;
+
+    ( my $instance = $iid ) =~ s/^\.//;
+    return 1 if _valid_oid("$oid.$instance");
+
+    $self->error_throw( "SNMP::Info::$method: not a valid instance. Pass "
+            . "numbers separated by dots, few enough that the whole OID has "
+            . "at most 128 numbers." );
+    return 0;
 }
 
 =item $info->_walk_setup(\%w)
@@ -6859,6 +7017,37 @@ sub snmp_connect_ip {
     }
 
     return 1;
+}
+
+=item $info->_root_ip_prober()
+
+Returns a sub for one C<root_ip()> call. Given an address, it returns whether
+the address answers SNMP. It tries each address once, and none after
+C<root_ip_probes()> of them. Anything but an IP address, and the unspecified
+and loopback addresses of IPv4, are not tried.
+
+=cut
+
+sub _root_ip_prober {
+    my $self  = shift;
+    my $limit = $self->root_ip_probes();
+    my ( %tried, $stopped );
+
+    return sub {
+        my $ip = shift;
+        return 0 unless defined $ip and length $ip <= 45;
+        return 0 unless $ip =~ /\A(?:[0-9]+(?:\.[0-9]+){3}|[0-9a-f.]*:[0-9a-f:.]*)\z/i;
+        return 0 if $ip eq '0.0.0.0' or $ip =~ /^127\./ or $tried{$ip};
+
+        if ( $limit and keys %tried >= $limit ) {
+            $self->error_throw( "root_ip() stopped after $limit addresses "
+                    . "did not answer. Set RootIpProbes to try more." )
+                unless $stopped++;
+            return 0;
+        }
+        $tried{$ip} = 1;
+        return ( eval { $self->snmp_connect_ip($ip) } ? 1 : 0 );
+    };
 }
 
 =item modify_port_list(portlist,offset,replacement)

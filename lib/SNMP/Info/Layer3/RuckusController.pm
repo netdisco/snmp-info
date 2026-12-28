@@ -38,7 +38,7 @@ use SNMP::Info::Layer3;
 @SNMP::Info::Layer3::RuckusController::EXPORT_OK = qw//;
 
 our ( $VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE );
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -118,7 +118,7 @@ sub model {
     return $node_model if defined $node_model;
 
     my $id = $self->id() || '';
-    my $product = SNMP::translateObj($id) || '';
+    my $product = SNMP::Info::_translate_oid($id) || '';
     return 'SCG200' if $product eq 'ruckusSCG200';
     return 'SZ100' if $product eq 'ruckusSZ100';
     return 'SZ50' if $product eq 'ruckusSZ50';

@@ -39,7 +39,7 @@ use SNMP::Info;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = ( 'IEEE802dot11-MIB' => 'dot11DesiredSSID', );
 
@@ -169,11 +169,11 @@ sub dot11_cur_tx_pwr_mw {
     my $dot11_cur_tx_pwr_mw = {};
     foreach my $idx ( keys %$cur ) {
         my $pwr = $cur->{$idx};
-        if ( $pwr >= 1 && $pwr <= 8 ) {
 
-            # ToDo - Look at string eval
-            my $mw
-                = eval "\$dot11->dot11_tx_pwr_level_$pwr(\$idx)"; ## no critic
+        # The MIB defines levels 1 to 8
+        if ( $pwr =~ /\A[1-8]\z/ ) {
+            my $method = "dot11_tx_pwr_level_$pwr";
+            my $mw     = eval { $dot11->$method($idx) };
             $dot11_cur_tx_pwr_mw->{$idx} = $mw->{$idx};
         }
         else {

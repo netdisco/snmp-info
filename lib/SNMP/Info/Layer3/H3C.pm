@@ -46,7 +46,7 @@ use SNMP::Info::IEEE802dot3ad 'agg_ports_lag';
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -127,7 +127,7 @@ sub model {
     } elsif ($entity =~ /^(3|chassis)$/) {
         return $entname->{2};
     } else {
-        return &SNMP::translateObj($id) || $id;
+        return SNMP::Info::_translate_oid($id) || $id;
     }
 }
 

@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -139,7 +139,7 @@ sub model {
 
     return unless defined $id;
 
-    my $model = SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if (defined $model) {
         $model =~ s/^dell//;

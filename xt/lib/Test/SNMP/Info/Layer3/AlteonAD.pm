@@ -96,4 +96,23 @@ sub os_ver : Tests(4) {
     q(No description returns undef OS version));
 }
 
+sub i_vlan_membership : Tests(3) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  can_ok($info, 'i_vlan_membership');
+  my $rows = {old_vlan_ports => {
+    10 => pack('B*', '01100000'), 20 => pack('B*', '01000000'),
+    30 => "\xFF" x 4097,
+  }};
+  $info->{"_$_"} = 1 foreach keys %{$rows};
+  $info->{store} = $rows;
+  $info->{_new_ip_max} = 256;
+
+  my $members = $info->i_vlan_membership();
+  cmp_bag($members->{257}, [10, 20], 'i_vlan_membership__port_in_two_vlans');
+  cmp_deeply([sort keys %{$members}],
+    [257, 258], 'i_vlan_membership__oversized_list__is_not_read');
+}
+
 1;

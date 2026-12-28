@@ -39,7 +39,7 @@ use SNMP::Info::CDP;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,
@@ -97,7 +97,7 @@ sub model {
     my $hmodel = shift;
     my $id    = $hmodel->id();
 
-    my $model = &SNMP::translateObj($id) || $id;
+    my $model = SNMP::Info::_translate_oid($id) || $id;
 
     # model return by snmp is rs30 also if its a rs40
     if (defined $model && $model !~ /rs30/) {

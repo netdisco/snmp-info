@@ -39,7 +39,7 @@ use SNMP::Info;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
 
@@ -532,7 +532,7 @@ sub munge_ns_grp_type {
         Unit   => 'chassis',
     );
 
-    my $name = &SNMP::translateObj($oid);
+    my $name = SNMP::Info::_translate_oid($oid);
     $name =~ s/s5ChasGrp//;
     if ( ( defined($name) ) and ( exists( $e_class{$name} ) ) ) {
         $name = $e_class{$name};

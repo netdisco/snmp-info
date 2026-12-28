@@ -430,6 +430,75 @@ sub i_vlan : Tests(7) {
   cmp_deeply($test->{info}->i_vlan(), {}, q(No data returns empty hash));
 }
 
+sub i_vlan__pre_els_trunk_membership : Tests(8) {
+  my $test = shift;
+  my $info = $test->{info};
+  delete $info->{'_jnx_els_v_index'};
+
+  # EX3300 12.3R12-S21: dot1qPvid gives VLAN 10 on a trunk, but
+  # dot1qVlanStaticUntagged omits that port; internal index 10 is VLAN 0.
+  my $bport_561 = pack('H*', ('00' x 70) . '80');
+  my $bport_562 = pack('H*', ('00' x 70) . '40');
+  $info->{store}{bp_index}      = {561 => 554, 562 => 555};
+  $info->{store}{qb_i_vlan}     = {561 => 10};
+  $info->{store}{jnx_v_index}   = {6   => 10, 10 => 0, 3 => 45};
+  $info->{store}{qb_v_untagged} = {6   => $bport_562};
+  $info->{store}{qb_v_egress}   = {6   => $bport_561, 3 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Trunk PVID preserved when full membership excludes translated VLAN 0)
+  );
+  is($info->i_vlan(554)->{554},
+    10, q(Single interface PVID uses full VLAN membership));
+
+  # A second EX3300 has the same collision, but index 10 maps to VLAN 40.
+  $info->{store}{jnx_v_index}   = {21 => 10, 10 => 40, 5 => 45};
+  $info->{store}{qb_v_egress}   = {21 => $bport_561, 5 => $bport_561};
+  $info->{store}{qb_v_untagged} = {21 => $bport_562};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Trunk PVID preserved when full membership excludes translated VLAN 40)
+  );
+
+  $info->{store}{qb_v_egress} = {21 => $bport_561, 10 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Both candidates are members so retain index translation)
+  );
+
+  $info->{store}{qb_v_egress} = {5 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Neither candidate is a member so retain index translation)
+  );
+
+  $info->{store}{qb_v_egress} = {10 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Translated candidate alone is a member)
+  );
+
+  $info->{store}{qb_v_untagged} = {21 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 10},
+    q(Untagged raw VLAN takes precedence over full membership)
+  );
+
+  $info->{store}{qb_v_untagged} = {10 => $bport_561};
+  $info->{store}{qb_v_egress}   = {21 => $bport_561};
+  cmp_deeply(
+    $info->i_vlan(),
+    {554 => 40},
+    q(Untagged translated VLAN takes precedence over full membership)
+  );
+}
+
 sub v_name : Tests(4) {
   my $test = shift;
 
@@ -571,6 +640,29 @@ sub _set_virtual_chassis {
   $cache->{jnxVirtualChassisMemberModel}
     = {0 => 'ex4300-48t', 1 => 'ex4300-48p'};
   return;
+}
+
+sub e_index__virtual_chassis : Tests(4) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $test->_set_virtual_chassis();
+  $info->{store}{jnxContainersWithin} = {1 => 0, 7 => 1, 300 => 0};
+  $info->{store}{jnxVirtualChassisMemberRole}{300} = 'linecard';
+  $info->{_jnxContainersWithin} = 1;
+  my $index = $info->e_index();
+  is($index->{'1.1.0.0'}, '01010000', 'e_index__first_member__has_a_row');
+  is($index->{'7.2.0.0'}, '07020000', 'e_index__second_member__has_a_row');
+  ok(!(grep {/^300[.]|[.]301[.]/} keys %{$index}),
+    'e_index__number_over_255__has_no_member_row');
+
+  $info->{store}{jnxVirtualChassisMemberRole} = {0 => 'backup'};
+  no warnings 'redefine';
+  my $built = 0;
+  local *SNMP::Info::Layer3::Juniper::_e_virtual_index
+    = sub { $built++; return {} };
+  $info->e_index();
+  is($built, 0, 'e_index__no_virtual_chassis__builds_no_member_rows');
 }
 
 sub e_index : Tests(3) {
@@ -1717,6 +1809,19 @@ sub vrf_neighbors__red_in_default_context__is_refused : Tests(2) {
   like($info->error(1),
     qr/vrf_neighbors\(\) reads instance 'red' from its own context on this device, but this session is in the default context\. Switch with snmp_context\('vrf', 'red'\) first\./,
     'The error names the switch to red');
+}
+
+sub snmp_context__percent_in_instance_name__community_keeps_it : Tests(4) {
+  my $test = shift;
+
+  my $vrf = $test->{info}->snmp_context('vrf', 'a%5sb');
+  is(sprintf($vrf->{v2c}, 'public'), 'a%5sb@public', 'VRF v2c community');
+  is($vrf->{v3}, 'a%5sb', 'VRF v3 context name');
+
+  my $vlan = SNMP::Info::Layer3::Juniper::_jnx_vlan_context('a%5sb', 10);
+  is(sprintf($vlan->{v2c}, 'public'),
+    'a%5sb::10@public', 'VLAN v2c community');
+  is($vlan->{v3}, 'a%5sb::10', 'VLAN v3 context name');
 }
 
 sub snmp_context__vrf_default__nothing : Tests(3) {

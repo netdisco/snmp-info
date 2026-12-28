@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -132,7 +132,7 @@ sub model {
         return;
     }
 
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     return $id unless defined $model;
 
@@ -367,7 +367,8 @@ sub i_vlan_membership {
 
     my $i_vlan_membership = {};
     foreach my $vlan ( keys %$v_ports ) {
-        my $portlist = [ split( //, unpack( "B*", $v_ports->{$vlan} ) ) ];
+        my $portlist = SNMP::Info::munge_port_list( $v_ports->{$vlan} );
+        next unless $portlist;
         my $ret = [];
 
         # Convert portlist bit array to ifIndex array

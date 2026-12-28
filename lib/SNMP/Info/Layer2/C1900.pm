@@ -48,7 +48,7 @@ use SNMP::Info::Layer2;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %GLOBALS = (
     %SNMP::Info::Layer2::GLOBALS,
@@ -206,7 +206,7 @@ sub set_i_duplex_admin {
 
     return 0 unless defined $duplexes{$duplex};
 
-    return $c1900->set_c1900_p_duplex_admin( $duplexes{$duplex}, $iid );
+    return $c1900->set_c1900_p_duplex_admin( $duplexes{$duplex}, $port );
 }
 
 sub i_vlan {

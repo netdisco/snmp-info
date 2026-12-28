@@ -317,6 +317,15 @@ sub mock_getnext {
     return;
 }
 
+# Control characters as spaces, so that a value cannot affect the terminal
+sub printable {
+    my $value = shift;
+
+    $value = q{} if !defined $value;
+    $value =~ s/[[:cntrl:]]+/ /gx;
+    return $value;
+}
+
 sub test_global {
     my $device = shift;
     my $method = shift;
@@ -327,7 +336,7 @@ sub test_global {
 	printf "%-20s Does not exist.\n", $method;
 	return 0;
     }
-    $value =~ s/[[:cntrl:]]+/ /g;
+    $value = printable($value);
     if ( length $value > 60 ) {
 	$value = substr $value, 0, 60;
 	$value .= '...';
@@ -355,12 +364,13 @@ sub test_fn {
     if ( grep {/^$method$/} @dump ) {
 	$dumped{$method} = 1;
 	foreach my $iid ( keys %{$results} ) {
-	    print "  $iid : ";
+	    print '  ', printable($iid), ' : ';
 	    if ( ref( $results->{$iid} ) eq 'ARRAY' ) {
-		print '[ ', join( ', ', @{ $results->{$iid} } ), ' ]';
+		print '[ ',
+		    join( ', ', map { printable($_) } @{ $results->{$iid} } ), ' ]';
 	    }
 	    else {
-		print $results->{$iid};
+		print printable( $results->{$iid} );
 	    }
 	    print "\n";
 	}

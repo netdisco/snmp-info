@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -100,7 +100,7 @@ sub os_ver {
     my $pf = shift;
     my $id = $pf->id();
 
-    my $os_ver = &SNMP::translateObj($id);
+    my $os_ver = SNMP::Info::_translate_oid($id);
     return $id unless defined $os_ver;
 
     # From /usr/share/snmp/defs/tree.def on a Pf Machine

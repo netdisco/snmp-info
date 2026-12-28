@@ -147,6 +147,19 @@ sub _prime_qbridge_vlans {
     = {1 => pack('B*', '01'), 10 => pack('B*', '10'), 20 => pack('B*', '10')};
   $test->{info}{store}{qb_v_untagged}
     = {1 => pack('B*', '01'), 10 => pack('B*', '10'), 20 => pack('B*', '00')};
+  $test->_serve_qbridge_lists();
+  return;
+}
+
+# The setters read the lists of one VLAN from the device
+sub _serve_qbridge_lists {
+  my $test = shift;
+
+  my $data = $test->{info}{sess}{Data} = {};
+  foreach my $list (qw(Egress Untagged)) {
+    $data->{"Q-BRIDGE-MIB::dot1qVlanStatic${list}Ports"}
+      = $test->{info}{store}{'qb_v_' . lc $list};
+  }
   return;
 }
 
@@ -260,6 +273,7 @@ sub set_add_i_vlan_tagged : Tests(5) {
 
   @$sets = ();
   $test->_prime_qbridge_vlans();
+  $_->{30} = 'NOSUCHINSTANCE' foreach values %{$test->{info}{sess}{Data}};
   ok(!defined $test->{info}->set_add_i_vlan_tagged(30, 1002),
     q(VLAN missing from the egress table returns undef));
   like($test->{info}->error(), qr/VLAN 30 does not exist/,
@@ -284,6 +298,23 @@ sub set_remove_i_vlan_tagged : Tests(5) {
     q(Removing the untagged VLAN of the port returns undef));
   like($test->{info}->error(), qr/untagged/,
     q(... and says the VLAN is untagged on the port));
+}
+
+sub vlan_setters__cached_lists_out_of_date : Tests(2) {
+  my $test = shift;
+
+  $test->_prime_qbridge_vlans();
+  my $sets = $test->_capture_sets();
+  $test->{info}{sess}{Data}{'Q-BRIDGE-MIB::dot1qVlanStaticEgressPorts'}
+    = {10 => pack('B*', '10'), 20 => pack('B*', '001')};
+  $test->{info}->set_add_i_vlan_tagged(20, 1002);
+  cmp_deeply($sets, [['dot1qVlanStaticEgressPorts', 20, pack('B*', '011')]],
+    'set_add_i_vlan_tagged__cache_out_of_date__uses_the_served_list');
+
+  @$sets = ();
+  $test->{info}->set_i_vlan(20, 1001);
+  cmp_deeply($sets, [['dot1qPvid', 1, 20]],
+    'set_i_vlan__cache_out_of_date__uses_the_served_list');
 }
 
 sub _prime_stp {
@@ -1283,6 +1314,20 @@ sub mlag_domains__peer_ip_served_as_text__text_accepted : Tests(3) {
     $test->{info}{store}{ex_mlag_peer_ip} = { 'peer1' => 'not an address' };
     is( $test->{info}->mlag_domains()->{peer1}{peer},
         undef, q(Text that is no address is not reported) );
+}
+
+sub private_ex_text_address : Tests(5) {
+    my $test = shift;
+    my $read = \&SNMP::Info::Layer3::Extreme::_ex_text_address;
+
+    is( $read->('::1'), '::1', q(ex_text_address__loopback__is_read) );
+    is( $read->('::ffff:192.0.2.1'),
+        '::ffff:192.0.2.1', q(ex_text_address__mapped_ipv4__is_read) );
+    is( $read->('a:b'), undef, q(ex_text_address__one_colon__is_undef) );
+    is( $read->( ':' x 46 ),
+        undef, q(ex_text_address__over_45_characters__is_undef) );
+    ok( $test->finishes_within( 3, sub { $read->( ':' x 7000 . 'x' ) } ),
+        q(ex_text_address__long_text__finishes) );
 }
 
 sub lag_groups__mlag_port_alone__gets_own_record : Tests(7) {

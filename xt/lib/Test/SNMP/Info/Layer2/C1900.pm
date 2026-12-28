@@ -182,7 +182,7 @@ sub i_name : Tests(3) {
   cmp_deeply($test->{info}->i_name(), {}, q(No name data returns empty hash));
 }
 
-sub set_i_duplex_admin : Tests(4) {
+sub set_i_duplex_admin : Tests(5) {
   my $test = shift;
 
   # Set method uses a partial fetch which ignores the cache and reloads data
@@ -197,8 +197,13 @@ sub set_i_duplex_admin : Tests(4) {
 
   can_ok($test->{info}, 'set_i_duplex_admin');
 
+  my $set_oid;
+  $test->mock_session->mock('set', sub { $set_oid = $_[1]; return 1 });
   is($test->{info}->set_i_duplex_admin('full', 2),
     1, q(Mock set duplex call succeeded));
+  My::Test::Class::mock_set($test->mock_session);
+  like($set_oid, qr/^[.]1[.][\d.]+[.]2$/,
+    'set_i_duplex_admin__port_2__sets_the_row_of_port_2');
 
   is($test->{info}->set_i_duplex_admin('full', 5),
     0, q(Mock set duplex call to non-existant port fails));

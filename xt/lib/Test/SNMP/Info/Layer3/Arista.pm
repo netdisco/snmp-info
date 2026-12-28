@@ -283,6 +283,14 @@ sub snmp_context__vrf__cisco_order : Tests(1) {
     'Community then @ then the VRF name');
 }
 
+sub snmp_context__percent_in_vrf_name__community_keeps_it : Tests(2) {
+  my $test = shift;
+
+  my $context = $test->{info}->snmp_context('vrf', 'a%5sb');
+  is(sprintf($context->{v2c}, 'public'), 'public@a%5sb', 'v2c community');
+  is($context->{v3}, 'a%5sb', 'v3 context name');
+}
+
 sub snmp_context__vrf_default__nothing : Tests(2) {
   my $test = shift;
   my $info = $test->{info};

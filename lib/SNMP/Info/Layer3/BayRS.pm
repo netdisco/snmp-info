@@ -41,7 +41,7 @@ use SNMP::Info::Layer3;
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE, %MODEL_MAP,
     %MODID_MAP, %PROCID_MAP);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -691,6 +691,20 @@ sub i_vlan {
 
     my %i_vlan;
 
+    # VLANs tagged on each line
+    my %line_vlans;
+    foreach my $v_idx ( keys %$wf_vport ) {
+        my $line = $wf_vport->{$v_idx};
+        my $vlan = $wf_global_vid->{$v_idx};
+        next unless defined $line and defined $vlan;
+        next unless $vlan =~ /^\d+$/ and $vlan >= 1 and $vlan <= 4094;
+        $line_vlans{$line}{$vlan} = 1;
+    }
+    foreach my $line ( keys %line_vlans ) {
+        $line_vlans{$line} = join ',',
+            sort { $a <=> $b } keys %{ $line_vlans{$line} };
+    }
+
     # Look for VLANs on Ethernet Interfaces
     foreach my $if ( keys %$wf_cct ) {
         my $idx = $wf_cct->{$if};
@@ -699,18 +713,8 @@ sub i_vlan {
         # Check MTU size, if unable to carry VLAN tag skip.
         my $mtu = $wf_mtu->{$if};
         next if ( ( $mtu =~ /default/i ) or ( $mtu < 1522 ) );
-        my $line  = $wf_line->{$if};
-        my @vlans = ();
-        foreach my $v_idx ( keys %$wf_vport ) {
-            my $port = $wf_vport->{$v_idx};
-            next unless defined $port;
-            next if ( $port != $line );
-
-            my $vlan = $wf_global_vid->{$v_idx};
-            push( @vlans, $vlan );
-        }
-        my $vlans = join( ',', @vlans );
-        $i_vlan{$idx} = $vlans;
+        my $line = $wf_line->{$if};
+        $i_vlan{$idx} = defined $line ? $line_vlans{$line} // '' : '';
     }
 
     # Add VLAN on VLAN Interfaces
@@ -732,16 +736,17 @@ sub root_ip {
 
     my $ip_index = $bayrs->ip_index();
     my $ip_table = $bayrs->ip_table();
+    my $answers  = $bayrs->_root_ip_prober();
 
     # Check for CLIP
-    foreach my $entry ( keys %$ip_index ) {
+    foreach my $entry ( sort keys %$ip_index ) {
         my $idx = $ip_index->{$entry};
         next unless $idx == 0;
         my $clip = $ip_table->{$entry};
         next
             unless ( ( defined $clip )
             and ( $clip ne '0.0.0.0' )
-            and ( $bayrs->snmp_connect_ip($clip) ) );
+            and ( $answers->($clip) ) );
         print " SNMP::Layer3::BayRS::root_ip() using $clip\n"
             if $bayrs->debug();
         return $clip;
@@ -751,7 +756,7 @@ sub root_ip {
     my $ospf_ip = $bayrs->ospf_rtr_id();
     if (    ( defined $ospf_ip )
         and ( $ospf_ip ne '0.0.0.0' )
-        and ( $bayrs->snmp_connect_ip($ospf_ip) ) )
+        and ( $answers->($ospf_ip) ) )
     {
         print " SNMP::Layer3::BayRS::root_ip() using $ospf_ip\n"
             if $bayrs->debug();
@@ -1477,6 +1482,8 @@ Returns the primary IP used to communicate with the router.
 
 Returns the first found:  CLIP (CircuitLess IP), (C<wfOspfRouterId>), or
 undefined.
+
+Tries each address with an SNMP GET. See L<SNMP::Info/RootIpProbes>.
 
 =back
 

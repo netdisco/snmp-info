@@ -49,7 +49,7 @@ use SNMP::Info::LLDP;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -140,7 +140,7 @@ $VERSION = '3.985008';
 sub model {
     my $alu   = shift;
     my $id    = $alu->id();
-    my $model = &SNMP::translateObj($id);
+    my $model = SNMP::Info::_translate_oid($id);
 
     if ( defined $model and $model !~ m/[.]/ ) {
         $model =~ s/^device//;

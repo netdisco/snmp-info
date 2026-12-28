@@ -41,7 +41,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 # Cambium publishes the model mapping only in free-form DESCRIPTION text for
 # cambiumHWInfo, not as machine-readable ASN.1 enums, so we keep a local lookup.
@@ -228,7 +228,7 @@ sub model {
     my $sysoid_model = undef;
     my $id = $self->id();
     if ( defined $id and $id ne '' ) {
-        my $translated = SNMP::translateObj($id);
+        my $translated = SNMP::Info::_translate_oid($id);
         my $source = defined $translated ? $translated : $id;
         $source =~ s/^\.+//;
         my @parts = split /\./, $source;

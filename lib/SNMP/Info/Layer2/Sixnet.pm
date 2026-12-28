@@ -39,7 +39,7 @@ use SNMP::Info::Layer2;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = (%SNMP::Info::Layer2::MIBS, 'SIXNET-MIB' => 'sxid',);
 
@@ -73,7 +73,7 @@ sub model {
   my $id = $sixnet->id();
   return unless defined $id;
 
-  my $model = SNMP::translateObj($id);
+  my $model = SNMP::Info::_translate_oid($id);
   return $model ? $model : $id;
 }
 

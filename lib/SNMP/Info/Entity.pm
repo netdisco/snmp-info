@@ -41,7 +41,7 @@ use SNMP::Info;
 
 our ($VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE);
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
 %MIBS = ( 'ENTITY-MIB' => 'entPhysicalSerialNum' );
 
@@ -128,7 +128,7 @@ sub entity_derived_serial {
             }
             else {
                 my $descr = $entity->e_descr($iid);
-                if ( $descr and $descr->{$iid} =~ /serial#?:\s*([a-z0-9]+)/i )
+                if ( $descr and ( $descr->{$iid} // '' ) =~ /serial#?:\s*([a-z0-9]+)/i )
                 {
                     return $1;
                 }
