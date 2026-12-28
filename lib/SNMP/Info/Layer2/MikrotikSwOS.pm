@@ -31,18 +31,17 @@ package SNMP::Info::Layer2::MikrotikSwOS;
 
 use strict;
 use warnings;
-use base 'SNMP::Info::Layer2';
+use SNMP::Info::Layer3::Mikrotik;
+use base 'SNMP::Info::Layer3::Mikrotik';
 
 our $VERSION;
 
-$VERSION = '3.985008';
+$VERSION = '3.986000';
 
-our %MIBS = ( %SNMP::Info::Layer2::MIBS, 'MIKROTIK-MIB' => 'mtxrSystem', );
-
-our %GLOBALS
-    = ( %SNMP::Info::Layer2::GLOBALS, 'serial1' => 'mtxrSystem.3.0', );
-our %FUNCS = %SNMP::Info::Layer2::FUNCS;
-our %MUNGE = %SNMP::Info::Layer2::MUNGE;
+our %MIBS    = %SNMP::Info::Layer3::Mikrotik::MIBS;
+our %GLOBALS = %SNMP::Info::Layer3::Mikrotik::GLOBALS;
+our %FUNCS   = %SNMP::Info::Layer3::Mikrotik::FUNCS;
+our %MUNGE   = %SNMP::Info::Layer3::Mikrotik::MUNGE;
 
 sub vendor { return 'mikrotik'; }
 
@@ -86,23 +85,20 @@ SNMP::Info Developers
 
 Supports the MikroTik CSS106-1G-4P-1S, CSS326-24G-2S+ and CSS610-8P-2S+
 running SwOS or SwOS Lite. Interface and host forwarding entries use the
-standard IF-MIB and BRIDGE-MIB methods.
+standard IF-MIB and BRIDGE-MIB methods. The MikroTik parent provides
+the serial number, device MAC address and PoE readings.
 
 =head2 Inherited Classes
 
 =over
 
-=item L<SNMP::Info::Layer2>
+=item L<SNMP::Info::Layer3::Mikrotik>
 
 =back
 
-=head2 Required MIBs
-
-F<MIKROTIK-MIB>
-
 =head2 Inherited MIBs
 
-See L<SNMP::Info::Layer2/"Required MIBs">.
+See L<SNMP::Info::Layer3::Mikrotik/"Required MIBs">.
 
 =head1 GLOBALS
 
@@ -122,10 +118,6 @@ Returns C<swos>.
 
 Returns the reported layers, or indicates Layer 2 if C<sysServices> is absent.
 
-=item $swos->serial1()
-
-Returns the hardware serial number (C<mtxrSystem.3.0>).
-
 =item $swos->model()
 
 Returns the model from C<sysDescr>.
@@ -136,14 +128,14 @@ Returns the SwOS firmware version from C<sysDescr>.
 
 =back
 
-=head2 Global Methods imported from SNMP::Info::Layer2
+=head2 Global Methods imported from SNMP::Info::Layer3::Mikrotik
 
-See L<SNMP::Info::Layer2/"GLOBALS">.
+See L<SNMP::Info::Layer3::Mikrotik/"GLOBALS">.
 
 =head1 TABLE METHODS
 
-=head2 Table Methods imported from SNMP::Info::Layer2
+=head2 Table Methods imported from SNMP::Info::Layer3::Mikrotik
 
-See L<SNMP::Info::Layer2/"TABLE METHODS">.
+See L<SNMP::Info::Layer3::Mikrotik/"TABLE METHODS">.
 
 =cut

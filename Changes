@@ -1,3 +1,10 @@
+Version 3.986001
+
+  [NEW FEATURES]
+
+  * #720 MikroTik: detect supported CSS106, CSS326 and CSS610 switches
+    running SwOS, report Layer 2 and preserve device MAC and PoE data
+
 Version 3.986000 (2026-12-26)
 
   [ENHANCEMENTS]
@@ -61,11 +68,6 @@ Version 3.986000 (2026-12-26)
   * #754 Check OIDs read from a device before translating them. An instance
     id passed to a method or setter must be numbers separated by dots
   * #755 IEEE802dot11: dot11_cur_tx_pwr_mw accepts only power levels 1 to 8
-
-  [BUG FIXES]
-
-  * #720 MikroTik: detect supported CSS106, CSS326 and CSS610 switches
-    running SwOS and report Layer 2 when sysServices is absent
 
 Version 3.985008 (2026-12-15)
 

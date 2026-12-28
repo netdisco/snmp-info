@@ -65,6 +65,37 @@ sub os_ver : Tests(2) {
         'Unreported firmware version stays undefined' );
 }
 
+sub mac_and_poe : Tests(4) {
+    my $info = shift->{info};
+    $info->cache(
+        {   '_mac'           => pack( 'H*', '020000000002' ),
+            '_mt_poe_status' => 1,
+            '_mt_poe_power'  => 1,
+        }
+    );
+    $info->{store}{mt_poe_status}
+        = { 2 => 'poweredOn', 3 => 'disabled' };
+    $info->{store}{mt_poe_power} = { 2 => 12, 3 => 0 };
+
+    is( $info->mac(), '02:00:00:00:00:02',
+        'Reports the device MAC address from ifPhysAddress.1' );
+    is_deeply(
+        $info->peth_port_ifindex(),
+        { '1.2' => 2, '1.3' => 3 },
+        'MikroTik PoE ports map to interface indexes'
+    );
+    is_deeply(
+        $info->peth_port_status(),
+        { '1.2' => 'deliveringPower', '1.3' => 'disabled' },
+        'Reports MikroTik PoE status'
+    );
+    is_deeply(
+        $info->peth_port_power(),
+        { '1.2' => 1200, '1.3' => 0 },
+        'Reports MikroTik PoE power in milliwatts'
+    );
+}
+
 sub forwarding_to_interface : Tests(2) {
     my $info = shift->{info};
     my $iid  = '2.0.0.0.0.1';

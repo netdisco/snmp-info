@@ -746,6 +746,12 @@ Subclass for MICROSENS managed switches, including G6 and G6+.
 
 See documentation in L<SNMP::Info::Layer2::Microsens> for details.
 
+=item SNMP::Info::Layer2::MikrotikSwOS
+
+Subclass for supported MikroTik CSS106, CSS326 and CSS610 switches running SwOS.
+
+See documentation in L<SNMP::Info::Layer2::MikrotikSwOS> for details.
+
 =item SNMP::Info::Layer2::N2270
 
 Subclass for Nortel 2270 wireless switches.
@@ -757,12 +763,6 @@ See documentation in L<SNMP::Info::Layer2::N2270> for details.
 Subclass for Nortel 222x series wireless access points.
 
 See documentation in L<SNMP::Info::Layer2::NAP222x> for details.
-
-=item SNMP::Info::Layer2::MikrotikSwOS
-
-Subclass for supported MikroTik CSS106, CSS326 and CSS610 switches running SwOS.
-
-See documentation in L<SNMP::Info::Layer2::MikrotikSwOS> for details.
 
 =item SNMP::Info::Layer2::Netgear
 
