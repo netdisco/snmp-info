@@ -136,6 +136,6 @@ See L<SNMP::Info::Layer3::Mikrotik/"GLOBALS">.
 
 =head2 Table Methods imported from SNMP::Info::Layer3::Mikrotik
 
-See L<SNMP::Info::Layer3::Mikrotik/"TABLE METHODS">.
+See L<SNMP::Info::Layer3::Mikrotik/"TABLE ENTRIES">.
 
 =cut
