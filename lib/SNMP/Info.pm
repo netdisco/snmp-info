@@ -872,7 +872,7 @@ See documentation in L<SNMP::Info::Layer3::Aruba> for details.
 
 =item SNMP::Info::Layer3::ArubaInstant
 
-SNMP Interface to Aruba Instant 8.x access points.
+SNMP Interface to Aruba Instant 8.x and AOS-10 access points.
 See L<SNMP::Info::Layer3::ArubaInstant> for details.
 
 =item SNMP::Info::Layer3::ArubaCX
@@ -3391,10 +3391,10 @@ sub device_type {
         && $desc =~ /^\S+\s+\(\d+(?:\.\d+){3}/;
 
     # Instant APs use AI-AP-MIB, not the mobility controller WLAN tables.
-    # Restrict this initial support to the 8.x evidence in issue #536.
+    # AOS-10 APs serve the same tables. Instant 6.x stays on Layer3::Aruba.
     $objtype = 'SNMP::Info::Layer3::ArubaInstant'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.14823\.1\.2\.\d+$/
-        && $desc =~ /(?:ArubaOS|AOS-8).*Version\s+8\./;
+        && $desc =~ /(?:ArubaOS|AOS-(?:8|10)).*Version\s+(?:8|10)\./;
 
     return $objtype;
 }

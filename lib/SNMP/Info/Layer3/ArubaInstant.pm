@@ -557,9 +557,9 @@ SNMP::Info::Layer3::ArubaInstant - SNMP Interface to Aruba Instant access points
 
 =head1 DESCRIPTION
 
-Support for Aruba Instant 8.x wireless networks using C<AI-AP-MIB>.
-Inherits physical interface and system information from
-L<SNMP::Info::Layer3::Aruba>. ArubaOS 10 is not validated by this class.
+Support for Aruba Instant 8.x wireless networks and AOS-10 access points using
+C<AI-AP-MIB>. Inherits physical interface and system information from
+L<SNMP::Info::Layer3::Aruba>.
 
 =head2 Required MIBs
 
