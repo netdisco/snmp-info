@@ -2,7 +2,7 @@ NAME
     SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 VERSION
-    SNMP::Info - Version 3.986000
+    SNMP::Info - Version 3.986001
 
 AUTHOR
     SNMP::Info is maintained by team of Open Source authors headed by Eric
@@ -618,6 +618,13 @@ SUBCLASSES
 
             See documentation in SNMP::Info::Layer2::Microsens for details.
 
+        SNMP::Info::Layer2::MikrotikSwOS
+            Subclass for supported MikroTik CSS106, CSS326 and CSS610
+            switches running SwOS.
+
+            See documentation in SNMP::Info::Layer2::MikrotikSwOS for
+            details.
+
         SNMP::Info::Layer2::N2270
             Subclass for Nortel 2270 wireless switches.
 
@@ -716,13 +723,19 @@ SUBCLASSES
             See documentation in SNMP::Info::Layer3::Aruba for details.
 
         SNMP::Info::Layer3::ArubaInstant
-            SNMP Interface to Aruba Instant 8.x access points. See
-            SNMP::Info::Layer3::ArubaInstant for details.
+            SNMP Interface to Aruba Instant 8.x and AOS-10 access points.
+            See SNMP::Info::Layer3::ArubaInstant for details.
 
         SNMP::Info::Layer3::ArubaCX
             SNMP Interface to L3 Devices running ArubaOS-CX
 
             See documentation in SNMP::Info::Layer3::ArubaCX for details.
+
+        SNMP::Info::Layer3::AvayaGateway
+            Subclass for Avaya media gateways such as the G450.
+
+            See documentation in SNMP::Info::Layer3::AvayaGateway for
+            details.
 
         SNMP::Info::Layer3::BayRS
             Subclass for Avaya/Nortel/Bay Multiprotocol/BayRS routers. This

@@ -36,7 +36,7 @@ use base 'SNMP::Info::Layer3::Mikrotik';
 
 our $VERSION;
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 our %MIBS    = %SNMP::Info::Layer3::Mikrotik::MIBS;
 our %GLOBALS = %SNMP::Info::Layer3::Mikrotik::GLOBALS;

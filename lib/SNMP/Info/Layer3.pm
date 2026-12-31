@@ -58,7 +58,7 @@ use SNMP::Info::L2Service;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::MIBS,

@@ -45,7 +45,7 @@ use constant {
     IPV6MIB => 3,
 };
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 
 
