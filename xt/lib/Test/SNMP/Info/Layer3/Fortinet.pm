@@ -393,4 +393,151 @@ sub serial : Tests(2) {
   is($test->{info}->serial(), 'FG5H0E5810000000', q(serial number is expected value'));
 }
 
+# FortiOS 7.4 and 7.6 end each ipAdEntTable index with one more number.
+# 198.51.100.1 is in the table twice, under two such numbers.
+sub _prime_ip_addresses {
+    my ( $test, @rows ) = @_;
+
+    @rows = (
+        [ '192.0.2.10.1',    '192.0.2.10',   27, '255.255.255.0' ],
+        [ '198.51.100.1.10', '198.51.100.1', 31, '255.255.255.128' ],
+        [ '198.51.100.1.2',  '198.51.100.1', 30, '255.255.255.0' ],
+    ) unless @rows;
+
+    my %store;
+    foreach my $row (@rows) {
+        my ( $iid, $ip, $ifindex, $mask ) = @$row;
+        $store{old_ip_table}{$iid}   = $ip;
+        $store{old_ip_index}{$iid}   = $ifindex;
+        $store{old_ip_netmask}{$iid} = $mask;
+    }
+    $test->{info}->clear_cache();
+    $test->{info}->cache(
+        { ( map { ( "_$_" => 1 ) } keys %store ), store => \%store } );
+    return;
+}
+
+sub old_ip_index : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'old_ip_index' );
+
+    $test->_prime_ip_addresses();
+    cmp_deeply(
+        $test->{info}->old_ip_index(),
+        { '192.0.2.10' => 27, '198.51.100.1' => 30 },
+        q(Keys are addresses, and the lowest extra number wins)
+    );
+
+    $test->{info}->clear_cache();
+    cmp_deeply( $test->{info}->old_ip_index(), {},
+        q(No data returns empty hash) );
+}
+
+sub old_ip_table : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'old_ip_table' );
+
+    $test->_prime_ip_addresses();
+    cmp_deeply(
+        $test->{info}->old_ip_table(),
+        {   '192.0.2.10'   => '192.0.2.10',
+            '198.51.100.1' => '198.51.100.1'
+        },
+        q(Keys are addresses)
+    );
+
+    $test->{info}->clear_cache();
+    cmp_deeply( $test->{info}->old_ip_table(), {},
+        q(No data returns empty hash) );
+}
+
+sub old_ip_netmask : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'old_ip_netmask' );
+
+    $test->_prime_ip_addresses();
+    cmp_deeply(
+        $test->{info}->old_ip_netmask(),
+        {   '192.0.2.10'   => '255.255.255.0',
+            '198.51.100.1' => '255.255.255.0'
+        },
+        q(Keys are addresses, from the same row as old_ip_index)
+    );
+
+    $test->{info}->clear_cache();
+    cmp_deeply( $test->{info}->old_ip_netmask(), {},
+        q(No data returns empty hash) );
+}
+
+sub ip_methods__extra_index_number__keyed_by_address : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_ip_addresses();
+    my $info = $test->{info};
+    cmp_deeply(
+        [ map { $info->$_() } qw/ip_index ip_table ip_netmask/ ],
+        [   { '192.0.2.10' => 27, '198.51.100.1' => 30 },
+            {   '192.0.2.10'   => '192.0.2.10',
+                '198.51.100.1' => '198.51.100.1'
+            },
+            {   '192.0.2.10'   => '255.255.255.0',
+                '198.51.100.1' => '255.255.255.0'
+            },
+        ],
+        q(ip_index, ip_table and ip_netmask are keyed by address)
+    );
+}
+
+sub ip_methods__standard_index__unchanged : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_ip_addresses(
+        [ '192.0.2.10', '192.0.2.10', 27, '255.255.255.0' ] );
+    my $info = $test->{info};
+    cmp_deeply(
+        [ map { $info->$_() } qw/ip_index ip_table ip_netmask/ ],
+        [   { '192.0.2.10' => 27 },
+            { '192.0.2.10' => '192.0.2.10' },
+            { '192.0.2.10' => '255.255.255.0' },
+        ],
+        q(A plain address index is kept)
+    );
+}
+
+sub ip_methods__only_ipaddresstable__still_read : Tests(1) {
+    my $test = shift;
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache(
+        {   _new_ip_index => 1,
+            _new_ip_type  => 1,
+            store         => {
+                new_ip_index => { '1.4.192.0.2.10' => 27 },
+                new_ip_type  => { '1.4.192.0.2.10' => 'unicast' },
+            },
+        }
+    );
+    cmp_deeply(
+        $test->{info}->ip_index(),
+        { '192.0.2.10' => 27 },
+        q(Without ipAdEntTable, ipAddressTable is used)
+    );
+}
+
+sub vrf_addresses__extra_index_number__address_valid : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_ip_addresses();
+    cmp_deeply(
+        [   sort map { $_->{ip} }
+                values %{ $test->{info}->_vrf_ipadent_rows('default') }
+        ],
+        [ '192.0.2.10', '198.51.100.1' ],
+        q(VRF address rows hold the address without the extra number)
+    );
+}
+
 1;

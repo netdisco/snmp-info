@@ -248,6 +248,44 @@ sub lldp_addrs {
     return $fortinet->_lldp_addrs_from_families($partial);
 }
 
+# FortiOS 7.4 and 7.6 index ipAdEntTable by the address and one more number,
+# "192.0.2.10.1", where IP-MIB has only the address. ip_index, ip_table,
+# ip_netmask and the VRF methods all read these three. An address listed
+# twice keeps its lowest number, so the three agree on the row.
+sub _by_ip_address {
+    my ( $fortinet, $method, $partial ) = @_;
+
+    my $rows = $fortinet->$method($partial) || {};
+    my %extra = map { /^(?:\d+\.){4}(\d+)$/ ? ( $_ => $1 ) : ( $_ => -1 ) }
+        keys %$rows;
+
+    my %by_address;
+    foreach my $iid ( sort { $extra{$a} <=> $extra{$b} } keys %extra ) {
+        my $address = $iid;
+        $address =~ s/\.\d+$// if $extra{$iid} >= 0;
+        $by_address{$address} //= $rows->{$iid};
+    }
+    return \%by_address;
+}
+
+sub old_ip_index {
+    my ( $fortinet, $partial ) = @_;
+
+    return $fortinet->_by_ip_address( 'orig_old_ip_index', $partial );
+}
+
+sub old_ip_table {
+    my ( $fortinet, $partial ) = @_;
+
+    return $fortinet->_by_ip_address( 'orig_old_ip_table', $partial );
+}
+
+sub old_ip_netmask {
+    my ( $fortinet, $partial ) = @_;
+
+    return $fortinet->_by_ip_address( 'orig_old_ip_netmask', $partial );
+}
+
 sub agg_ports { return agg_ports_ifstack(@_) }
 
 sub _agg_ports_walked { return qw/ifStackStatus ifType/ }
@@ -411,6 +449,28 @@ the inherited C<lldp_ipv6()> otherwise.
 Returns reference to hash of array references. On a FortiSwitch, the
 address C<lldp_ip()> returns for each neighbor, if any; the inherited
 C<lldp_addrs()> otherwise.
+
+=item $fortinet->old_ip_index()
+
+Returns reference to hash of C<ifIndex>, keyed by IPv4 address. FortiOS 7.4
+and 7.6 add a number to the end of each C<ipAdEntTable> index, which is
+removed here and in the two methods below. When an address is listed more
+than once, all three return the row with the lowest number. C<ip_index()>,
+C<ip_table()> and C<ip_netmask()> read these methods.
+
+(C<ipAdEntIfIndex>)
+
+=item $fortinet->old_ip_table()
+
+Returns reference to hash of IPv4 addresses, keyed by IPv4 address.
+
+(C<ipAdEntAddr>)
+
+=item $fortinet->old_ip_netmask()
+
+Returns reference to hash of network masks, keyed by IPv4 address.
+
+(C<ipAdEntNetMask>)
 
 =back
 
