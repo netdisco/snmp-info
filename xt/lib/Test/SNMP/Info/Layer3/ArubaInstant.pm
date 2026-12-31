@@ -676,6 +676,82 @@ sub serial : Tests(4) {
     is($info->serial(), undef, 'no conductor among several APs');
 }
 
+# Interface names, indexes and which of them share a MAC address as in walks
+# of Instant 8.10 and 8.13 and of AOS-10; addresses changed.
+sub _load_interface_macs {
+    my ( $info, $rows ) = @_;
+    $info->{store}{i_description} = { map { $_ => $rows->{$_}[0] } keys %$rows };
+    $info->{store}{i_mac} = {
+        map {
+            $_ => pack( 'C6', map { hex $_ } split /:/, $rows->{$_}[1] )
+        } keys %$rows
+    };
+    return $info;
+}
+
+sub mac : Tests(8) {
+    my $info   = shift->{info};
+    my $ap     = '02:00:00:0a:14:1e';
+    my $other  = '02:00:00:0a:14:1f';
+    my $bssid  = '02:00:00:00:01:f0';
+    my $zeroes = '00:00:00:00:00:00';
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0',            $ap ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            90  => [ 'gre0',            $zeroes ],
+            499 => [ 'VC',              $ap ],
+            500 => [ 'BR0',             $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__instant_8_conductor__returns_BR0' );
+
+    _load_interface_macs( $info,
+        {   2   => [ 'eth1',            $ap ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            90  => [ 'gre0',            $zeroes ],
+            500 => [ 'BR0',             $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__aos10_without_eth0__returns_BR0' );
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0', $other ],
+            500 => [ 'gre5', $bssid ],
+            600 => [ 'BR0',  $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__BR0_at_another_index__found_by_name' );
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0',  $ap ],
+            2   => [ 'eth1',  $other ],
+            500 => [ 'other', $bssid ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__no_BR0__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        { 1 => [ 'eth0', $ap ], 500 => [ 'BR0', $zeroes ] } );
+    is( $info->mac(), $ap, 'mac__BR0_all_zero__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        { 1 => [ 'eth0', $ap ], 500 => [ 'BR0', $ap ] } );
+    delete $info->{store}{i_mac}{500};
+    is( $info->mac(), $ap, 'mac__BR0_without_address__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        {   2   => [ 'eth1',            $other ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            499 => [ 'VC',              $ap ],
+        }
+    );
+    is( $info->mac(), undef, 'mac__neither_BR0_nor_eth0__returns_undef' );
+
+    _load_interface_macs( $info, {} );
+    is( $info->mac(), undef, 'mac__no_interfaces__returns_undef' );
+}
+
 sub e_index : Tests(5) {
     my $info = _load_cluster(shift->{info});
     is_deeply($info->e_index(),
