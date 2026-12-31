@@ -10,6 +10,7 @@ Version 3.986001
   * #759 SONiC: report tagged and untagged VLANs on Enterprise SONiC (#541)
   * #760 ArubaInstant: read SSIDs, radios, clients and serial number on AOS-10
     access points (netdisco#1879)
+  * #762 Meraki: list CDP neighbors (netdisco#1905)
 
   [BUG FIXES]
 
