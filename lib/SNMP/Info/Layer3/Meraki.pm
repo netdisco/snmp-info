@@ -50,6 +50,7 @@ $VERSION = '3.986000';
 %MIBS = (
     %SNMP::Info::CDP::MIBS,
     %SNMP::Info::Layer2::MIBS, %SNMP::Info::Layer3::MIBS,
+    'IEEE802dot11-MIB' => 'dot11DesiredSSID',
 );
 
 %GLOBALS = (
@@ -60,11 +61,17 @@ $VERSION = '3.986000';
 %FUNCS = (
     %SNMP::Info::CDP::FUNCS,
     %SNMP::Info::Layer2::FUNCS, %SNMP::Info::Layer3::FUNCS,
+
+    # From IEEE802dot11-MIB
+    'meraki_ssid'    => 'dot11DesiredSSID',
+    'meraki_bssid'   => 'dot11StationID',
+    'meraki_channel' => 'dot11CurrentChannel',
 );
 
 %MUNGE = (
     %SNMP::Info::CDP::MUNGE,
     %SNMP::Info::Layer2::MUNGE, %SNMP::Info::Layer3::MUNGE,
+    'meraki_ssid' => \&SNMP::Info::munge_null,
 );
 
 sub layers {
@@ -307,6 +314,105 @@ sub serial1 {
     return;
 }
 
+# An MR access point serves IEEE802dot11-MIB with no ifIndex: rows from 10 up,
+# 15 SSID slots for each radio in order, on that radio's channel. Meraki
+# reserves a 16th SSID for mesh, which has no row. Nothing names the radio, so
+# any other layout is not read.
+my $FIRST_ROW       = 10;
+my $SLOTS_PER_RADIO = 15;
+
+# Row => [radio ifIndex, slot number from 1]
+sub _radio_slots {
+    my $meraki = shift;
+
+    my $descr    = $meraki->i_description() || {};
+    my %radio_of = map { $descr->{$_} =~ /^apr(\d+)$/ ? ( $1 => $_ ) : () }
+        grep { defined $descr->{$_} } keys %$descr;
+    my @radios = @radio_of{ sort { $a <=> $b } keys %radio_of };
+    return {} unless @radios;
+
+    my $channels = $meraki->meraki_channel() || {};
+    return {} unless keys %$channels == @radios * $SLOTS_PER_RADIO;
+
+    my %slots;
+    foreach my $position ( 0 .. $#radios ) {
+        my $first = $FIRST_ROW + $position * $SLOTS_PER_RADIO;
+        foreach my $slot ( 1 .. $SLOTS_PER_RADIO ) {
+            my $row = $first + $slot - 1;
+            return {} unless defined $channels->{$row};
+            return {} unless $channels->{$row} eq $channels->{$first};
+            $slots{$row} = [ $radios[$position], $slot ];
+        }
+    }
+    return \%slots;
+}
+
+sub i_80211channel {
+    my $meraki  = shift;
+    my $partial = shift;
+
+    my $slots = $meraki->_radio_slots();
+    return {} unless keys %$slots;
+    my $channels = $meraki->meraki_channel() || {};
+
+    my %i_80211channel;
+    foreach my $row ( keys %$slots ) {
+        my $radio = $slots->{$row}[0];
+        next if defined $partial and $radio ne $partial;
+        $i_80211channel{$radio} = $channels->{$row} if $channels->{$row};
+    }
+    return \%i_80211channel;
+}
+
+# Rows of the SSID slots in use, by radio ifIndex and slot number
+sub _ssid_rows {
+    my ( $meraki, $partial ) = @_;
+
+    my $slots = $meraki->_radio_slots();
+    return {} unless keys %$slots;
+    my $ssids = $meraki->meraki_ssid() || {};
+
+    my %rows;
+    foreach my $row ( keys %$slots ) {
+        my ( $radio, $slot ) = @{ $slots->{$row} };
+        next if defined $partial and $radio ne $partial;
+        $rows{"$radio.$slot"} = $row if length( $ssids->{$row} // '' );
+    }
+    return \%rows;
+}
+
+sub i_ssidlist {
+    my $meraki  = shift;
+    my $partial = shift;
+
+    my $rows = $meraki->_ssid_rows($partial);
+    return {} unless keys %$rows;
+    my $ssids = $meraki->meraki_ssid() || {};
+    return { map { $_ => $ssids->{ $rows->{$_} } } keys %$rows };
+}
+
+# The access point serves dot11StationID as text
+sub i_ssidmac {
+    my $meraki  = shift;
+    my $partial = shift;
+
+    my $rows = $meraki->_ssid_rows($partial);
+    return {} unless keys %$rows;
+    my $bssids = $meraki->meraki_bssid() || {};
+
+    my %i_ssidmac;
+    foreach my $key ( keys %$rows ) {
+        my $bssid = $bssids->{ $rows->{$key} };
+        next unless defined $bssid;
+        my $mac
+            = $bssid =~ /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i
+            ? lc $bssid
+            : SNMP::Info::munge_mac($bssid);
+        $i_ssidmac{$key} = $mac if defined $mac;
+    }
+    return \%i_ssidmac;
+}
+
 1;
 __END__
 
@@ -332,7 +438,8 @@ SNMP::Info::Layer3::Meraki- SNMP Interface to L3 Devices, Meraki
 =head1 DESCRIPTION
 
 Subclass for Meraki devices. Neighbors come from CDP: an MS150 switch serves
-F<CISCO-CDP-MIB> and no F<LLDP-MIB>.
+F<CISCO-CDP-MIB> and no F<LLDP-MIB>. MR access points list their SSIDs and
+radio channels, but serve no table of wireless clients.
 
 =head2 Inherited Classes
 
@@ -347,6 +454,8 @@ F<CISCO-CDP-MIB> and no F<LLDP-MIB>.
 =head2 Required MIBs
 
 =over
+
+=item F<IEEE802dot11-MIB>
 
 =item Inherited Classes' MIBs
 
@@ -398,6 +507,48 @@ by the inherited C<serial> method.
 
 These are methods that return tables of information in the form of a reference
 to a hash.
+
+=head2 Overrides
+
+An MR access point serves F<IEEE802dot11-MIB> rows that name no interface: 15
+SSID slots for each radio in order, from row 10. The methods below place them
+on the radio ports (C<apr0>, C<apr1>) and return an empty hash for any other
+layout.
+
+=over
+
+=item $meraki->i_80211channel()
+
+Returns reference to hash. The channel of each radio, keyed by ifIndex.
+
+=item $meraki->i_ssidlist()
+
+Returns reference to hash. The SSID in each slot in use, keyed by the radio's
+ifIndex and the slot number.
+
+=item $meraki->i_ssidmac()
+
+Returns reference to hash. The BSSID of each SSID, keyed as C<i_ssidlist()>.
+
+=back
+
+=head2 IEEE802dot11 Tables
+
+=over
+
+=item $meraki->meraki_ssid()
+
+(C<dot11DesiredSSID>)
+
+=item $meraki->meraki_bssid()
+
+(C<dot11StationID>)
+
+=item $meraki->meraki_channel()
+
+(C<dot11CurrentChannel>)
+
+=back
 
 =head2 Table Methods imported from SNMP::Info::Layer3
 
