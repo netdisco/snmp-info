@@ -99,6 +99,30 @@ sub _enterprise_cache {
     };
 }
 
+# BROADCOM-SONIC-VLAN-MIB rows are <VLAN>.<ifIndex>: port channel 1 is
+# 10001. 1 is tagged and 2 is untagged.
+sub _enterprise_vlan_cache {
+    my %pvid = @_;
+
+    return {
+        '_description'       => $ENTERPRISE_DESCR,
+        '_id'                => '.1.3.6.1.4.1.4413.1.2.1.2.34',
+        '_bp_index'          => 1,
+        '_qb_i_vlan'         => 1,
+        '_sonic_vlan_tagged' => 1,
+        'store'              => {
+            'bp_index'          => { 4 => 5, 5 => 6, 10000 => 10001 },
+            'qb_i_vlan'         => { 4 => 0, 5 => 0, 10000 => 0, %pvid },
+            'sonic_vlan_tagged' => {
+                '902.10001' => 2,
+                '903.10001' => 1,
+                '904.5'     => 2,
+                '904.10001' => 1,
+            },
+        },
+    };
+}
+
 sub setup : Tests(setup) {
     my $test = shift;
     $test->SUPER::setup;
@@ -558,20 +582,110 @@ sub i_untagged : Tests(2) {
     );
 }
 
-sub i_vlan_membership : Tests(2) {
+sub i_vlan__pvid_zero__uses_the_untagged_vlan : Tests(2) {
+    my $test = shift;
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_vlan_cache() );
+    cmp_deeply(
+        $test->{info}->i_vlan(),
+        { 5 => 904, 10001 => 902 },
+        q(The untagged VLAN stands in for a dot1qPvid of 0)
+    );
+    cmp_deeply(
+        $test->{info}->i_untagged(),
+        { 5 => 904, 10001 => 902 },
+        q(i_untagged agrees)
+    );
+}
+
+sub i_vlan__pvid_served__is_kept : Tests(1) {
+    my $test = shift;
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_vlan_cache( 4 => 220 ) );
+    is( $test->{info}->i_vlan()->{5},
+        220, q(dot1qPvid is preferred where it is not 0) );
+}
+
+sub i_vlan__several_untagged_vlans__leaves_port_out : Tests(1) {
+    my $test = shift;
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_vlan_cache() );
+    $test->{info}{store}{sonic_vlan_tagged}{'905.5'} = 2;
+    cmp_deeply(
+        $test->{info}->i_vlan(),
+        { 10001 => 902 },
+        q(No VLAN is chosen among several)
+    );
+}
+
+sub i_vlan_membership : Tests(4) {
     my $test = shift;
 
     can_ok( $test->{info}, 'i_vlan_membership' );
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_vlan_cache() );
+    cmp_deeply(
+        $test->{info}->i_vlan_membership(),
+        { 5 => [904], 10001 => [ 902, 903, 904 ] },
+        q(Tagged and untagged VLANs, by ifIndex)
+    );
+    cmp_deeply(
+        $test->{info}->i_vlan_membership(5),
+        { 5 => [904] },
+        q(A partial gives one port)
+    );
+
+    $test->{info}->clear_cache();
     cmp_deeply( $test->{info}->i_vlan_membership(),
-        {}, q(VLAN port lists are not read) );
+        {}, q(No data returns empty hash) );
 }
 
-sub i_vlan_membership_untagged : Tests(2) {
+sub i_vlan_membership_untagged : Tests(4) {
     my $test = shift;
 
     can_ok( $test->{info}, 'i_vlan_membership_untagged' );
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_vlan_cache() );
+    cmp_deeply(
+        $test->{info}->i_vlan_membership_untagged(),
+        { 5 => [904], 10001 => [902] },
+        q(Untagged VLANs only)
+    );
+    cmp_deeply(
+        $test->{info}->i_vlan_membership_untagged(5),
+        { 5 => [904] },
+        q(A partial gives one port)
+    );
+
+    $test->{info}->clear_cache();
     cmp_deeply( $test->{info}->i_vlan_membership_untagged(),
-        {}, q(VLAN port lists are not read) );
+        {}, q(No data returns empty hash) );
+}
+
+# The Q-BRIDGE port lists read as text and are wrong on Enterprise 4.4
+sub i_vlan_membership__only_qbridge_lists__are_not_read : Tests(2) {
+    my $test = shift;
+
+    $test->{info}->clear_cache();
+    $test->{info}->cache( _enterprise_cache() );
+    $test->{info}->cache(
+        {   '_qb_cv_egress'   => 1,
+            '_qb_cv_untagged' => 1,
+            'store'           => {
+                %{ $test->{info}{store} },
+                'qb_cv_egress'   => { '0.220' => 'ff ff f8 80 00' },
+                'qb_cv_untagged' => { '0.220' => 'ff ff f8 80 00' },
+            },
+        }
+    );
+    cmp_deeply( $test->{info}->i_vlan_membership(), {}, q(Egress list) );
+    cmp_deeply( $test->{info}->i_vlan_membership_untagged(),
+        {}, q(Untagged list) );
 }
 
 1;
