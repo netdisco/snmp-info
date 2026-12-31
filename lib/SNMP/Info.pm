@@ -881,6 +881,12 @@ SNMP Interface to L3 Devices running ArubaOS-CX
 
 See documentation in L<SNMP::Info::Layer3::ArubaCX> for details.
 
+=item SNMP::Info::Layer3::AvayaGateway
+
+Subclass for Avaya media gateways such as the G450.
+
+See documentation in L<SNMP::Info::Layer3::AvayaGateway> for details.
+
 =item SNMP::Info::Layer3::BayRS
 
 Subclass for Avaya/Nortel/Bay Multiprotocol/BayRS routers.  This includes
@@ -2898,6 +2904,11 @@ sub device_type {
     # sysServices without layer 2; routers under 5651.1.101 keep Layer3.
     return 'SNMP::Info::Layer3::Maipu'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.5651\.1\.102(?:\.|$)/;
+
+    # Avaya media gateways. Other products under 6889 keep the generic classes.
+    return 'SNMP::Info::Layer3::AvayaGateway'
+        if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.6889\.1\.45\./
+        && $desc =~ /^Avaya Inc\.,\s+\S+\s+Media Gateway\b/;
 
     # SONiC reports a fixed sysServices of 72 and, by distribution, Net-SNMP's,
     # Dell's or Broadcom's sysObjectID, so only sysDescr identifies it. Some
