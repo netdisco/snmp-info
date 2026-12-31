@@ -513,8 +513,19 @@ sub agg_ports : Tests(2) {
     $test->_prime_trunk( 1, 2, 3 );
     cmp_deeply(
         _within_seconds( 5, sub { $test->{info}->agg_ports() } ),
-        { 102 => 101, 103 => 101 },
-        q(Members map to the master; the master is not its own member)
+        { 101 => 101, 102 => 101, 103 => 101 },
+        q(Every listed port maps to the primary port, itself included)
+    );
+}
+
+sub lag_groups__trunk__primary_port_is_a_member : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_trunk( 1, 2, 3 );
+    cmp_deeply(
+        [ sort keys %{ $test->{info}->lag_groups()->{101}{members} } ],
+        [ 101, 102, 103 ],
+        q(The trunk's record lists its primary port as a member)
     );
 }
 
@@ -524,7 +535,7 @@ sub agg_ports__member_without_ifindex__skipped_without_looping : Tests(1) {
     $test->_prime_trunk( 1, 2, 9, 3 );
     cmp_deeply(
         _within_seconds( 5, sub { $test->{info}->agg_ports() } ),
-        { 102 => 101, 103 => 101 },
+        { 101 => 101, 102 => 101, 103 => 101 },
         q(Port 9 has no ifIndex; the ports after it are still read)
     );
 }
