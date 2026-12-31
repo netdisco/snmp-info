@@ -59,4 +59,29 @@ sub setup : Tests(setup) {
   $test->{info}->cache($cache_data);
 }
 
+sub layers : Tests(4) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'layers' );
+    is( $test->{info}->layers(),
+        '00000100', q(Layer 2 not added without bridge ports) );
+
+    $test->{info}{_b_ports} = 16;
+    is( $test->{info}->layers(),
+        '00000110', q(Layer 2 added when there are bridge ports) );
+
+    $test->{info}->clear_cache();
+    is( $test->{info}->layers(), undef, q(No data returns undef layers) );
+}
+
+sub layers__no_answer_with_bridge_ports__returns_undef : Tests(1) {
+    my $test = shift;
+
+    $test->{info}{_layers}  = undef;
+    $test->{info}{_b_ports} = 16;
+
+    my $layers = eval { $test->{info}->layers() } // $@;
+    is( $layers || undef, undef, q(An unanswered sysServices stays undef) );
+}
+
 1;

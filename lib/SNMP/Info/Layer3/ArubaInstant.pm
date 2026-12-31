@@ -446,6 +446,26 @@ sub serial {
     return $instant->SUPER::serial();
 }
 
+# BR0 is the bridge that holds the AP's own address; no dot1dBaseBridgeAddress
+# is served. AOS-10 may not list eth0, and eth1 can have another MAC.
+sub mac {
+    my $instant = shift;
+
+    my $names = $instant->orig_i_description() || {};
+    my $macs  = $instant->orig_i_mac()         || {};
+    foreach my $wanted ( 'BR0', 'eth0' ) {
+        foreach my $iid (
+            grep { ( $names->{$_} // '' ) eq $wanted }
+            keys %$names
+            )
+        {
+            my $mac = $macs->{$iid};
+            return $mac if defined $mac and $mac !~ /^[0:]+$/;
+        }
+    }
+    return;
+}
+
 # APs are entities under the virtual controller, indexed as Layer3::Aruba
 # indexes controller APs: the last three octets of the AP MAC.
 sub e_index {
@@ -648,6 +668,14 @@ C<aiConductorIPAddress>; it is read only as a fallback.
 
 Returns the serial number of the conductor AP: the AP whose address is
 C<instant_conductor_ip>, else C<instant_master_ip>, else the only AP listed.
+
+=item mac
+
+Returns the MAC address of the AP that answers: that of its bridge interface,
+C<BR0>, else of C<eth0>. Both are found by C<ifDescr>. Undefined when neither
+has a usable address.
+
+(C<ifPhysAddress>)
 
 =back
 
