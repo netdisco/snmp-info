@@ -166,7 +166,6 @@ $VERSION = '3.986001';
     %SNMP::Info::MUNGE,
     'airespace_ap_mac'      => \&SNMP::Info::munge_mac,
     'airespace_ap_ethermac' => \&SNMP::Info::munge_mac,
-    'fw_port'               => \&SNMP::Info::munge_mac,
     'airespace_bl_mac'      => \&SNMP::Info::munge_mac,
     'airespace_if_mac'      => \&SNMP::Info::munge_mac,
     'airespace_sta_mac'     => \&SNMP::Info::munge_mac,

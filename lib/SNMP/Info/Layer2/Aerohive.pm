@@ -83,8 +83,7 @@ $VERSION = '3.986001';
     'ah_c_ip'          => 'ahClientIP',
 );
 
-%MUNGE
-    = ( %SNMP::Info::Layer2::MUNGE, 'at_paddr' => \&SNMP::Info::munge_mac, );
+%MUNGE = ( %SNMP::Info::Layer2::MUNGE, );
 
 # hiveos does not have sysServices
 sub layers {

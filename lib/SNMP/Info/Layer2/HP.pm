@@ -118,7 +118,6 @@ $VERSION = '3.986001';
     %SNMP::Info::MAU::MUNGE,
     %SNMP::Info::CDP::MUNGE,
     %SNMP::Info::Aggregate::MUNGE,
-    'c_id'   => \&munge_hp_c_id,
 );
 
 
@@ -942,7 +941,8 @@ See documentation in L<SNMP::Info::MAU/"TABLE METHODS"> for details.
 
 =item munge_hp_c_id()
 
-Munge for c_id which handles CDP and LLDP.
+Formats a CDP or LLDP neighbor identifier. This class does not use it; it is
+kept for applications that call it by name.
 
 =back
 
