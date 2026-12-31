@@ -87,4 +87,106 @@ sub slot_offset : Tests(2) {
   is($test->{info}->slot_offset(), 0, q(Slot offset returns 0));
 }
 
+# Index shapes, slots, channels and the controller's own two forwarding entries
+# as in a walk of a 2270; addresses and names changed.
+sub _load_wireless {
+  my $info = shift;
+
+  my $ap    = '2.0.0.10.20.128';
+  my %store = (
+    i_index       => {1 => 1},
+    i_description => {1 => 'Unit: 0 Slot: 1 Port: 1 Gigabit - Level 0x50a0001'},
+    airespace_apif_slot   => {"$ap.0" => 0, "$ap.1" => 1},
+    airespace_apif_ch_num => {"$ap.0" => 'ch56', "$ap.1" => 'ch6'},
+    airespace_ap_name     => {$ap     => 'AP-One'},
+    airespace_ap_loc      => {$ap     => 'Lobby'},
+    airespace_ap_model    => {$ap     => 'AP-2230'},
+    airespace_if_name =>
+      {'10.109.97.110.97.103.101.109.101.110.116' => 'management'},
+    airespace_if_vlan =>
+      {'10.109.97.110.97.103.101.109.101.110.116' => 534},
+    fw_mac => {
+      '2.0.0.0.1.1' => pack('C6', 2, 0, 0, 0, 1, 1),
+      '2.0.0.0.1.2' => pack('C6', 2, 0, 0, 0, 1, 2),
+    },
+    airespace_sta_mac => {
+      '2.0.0.0.1.1' => pack('C6', 2, 0, 0, 10, 20, 128),
+      '2.0.0.0.1.2' => pack('C6', 2, 0, 0, 10, 20, 128),
+    },
+    airespace_sta_slot => {'2.0.0.0.1.1' => 0, '2.0.0.0.1.2' => 1},
+    qb_fw_port         => {'1.2.0.0.10.30.1' => 1, '1.2.0.0.10.30.2' => 1},
+    qb_fw_mac          => {
+      '1.2.0.0.10.30.1' => pack('C6', 2, 0, 0, 10, 30, 1),
+      '1.2.0.0.10.30.2' => pack('C6', 2, 0, 0, 10, 30, 2),
+    },
+  );
+  $info->cache({
+    (map { ("_$_" => 1) } keys %store),
+    '_layers'           => 2,
+    '_description'      => 'Nortel Networks WLAN - Security Switch',
+    '_id'               => '.1.3.6.1.4.1.45.3.60.1',
+    '_airespace_serial' => 'SERIAL0001',
+    'store'             => \%store,
+  });
+  return $info;
+}
+
+sub interfaces : Tests(1) {
+  my $info = _load_wireless(shift->{info});
+
+  is_deeply(
+    $info->interfaces(),
+    {
+      1                   => '1.1',
+      '2.0.0.10.20.128.0' => '02:00:00:0a:14:80.0',
+      '2.0.0.10.20.128.1' => '02:00:00:0a:14:80.1',
+      '10.109.97.110.97.103.101.109.101.110.116' => 'management',
+    },
+    'interfaces__two_radios_on_one_ap__each_has_its_own_name'
+  );
+}
+
+sub fw_mac : Tests(1) {
+  my $info = _load_wireless(shift->{info});
+
+  is_deeply(
+    $info->fw_mac(),
+    {'2.0.0.0.1.1' => '02:00:00:00:01:01', '2.0.0.0.1.2' => '02:00:00:00:01:02'},
+    'fw_mac__associated_clients__returned'
+  );
+}
+
+sub fw_port : Tests(3) {
+  my $info = _load_wireless(shift->{info});
+
+  my $fw_port    = $info->fw_port();
+  my $bp_index   = $info->bp_index();
+  my $interfaces = $info->interfaces();
+  my $channels   = $info->i_80211channel();
+  my %port_of    = map { ($_ => $bp_index->{$fw_port->{$_}} // '') } keys %$fw_port;
+
+  is_deeply(
+    {map { ($_ => $interfaces->{$port_of{$_}}) } keys %port_of},
+    {'2.0.0.0.1.1' => '02:00:00:0a:14:80.0', '2.0.0.0.1.2' => '02:00:00:0a:14:80.1'},
+    'fw_port__associated_clients__on_their_radio'
+  );
+  is($channels->{$port_of{'2.0.0.0.1.1'}},
+    56, 'fw_port__client_on_slot_0__port_has_a_channel');
+  is($channels->{$port_of{'2.0.0.0.1.2'}},
+    6, 'fw_port__client_on_slot_1__port_has_a_channel');
+}
+
+sub inventory : Tests(3) {
+  my $info = _load_wireless(shift->{info});
+
+  is($info->serial(), 'SERIAL0001', 'serial__inventory_serial__returned');
+  is_deeply(
+    $info->i_vlan(),
+    {'10.109.97.110.97.103.101.109.101.110.116' => 534},
+    'i_vlan__controller_interface__has_its_vlan'
+  );
+  is_deeply($info->e_class(), {1 => 'chassis', '2.0.0.10.20.128' => 'ap'},
+    'e_class__one_ap__is_an_entity_beside_the_chassis');
+}
+
 1;
