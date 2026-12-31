@@ -5,6 +5,10 @@ Version 3.986001
   * #720 MikroTik: detect supported CSS106, CSS326 and CSS610 switches
     running SwOS, report Layer 2 and preserve device MAC and PoE data
 
+  [ENHANCEMENTS]
+
+  * #759 SONiC: report tagged and untagged VLANs on Enterprise SONiC (#541)
+
   [BUG FIXES]
 
   * #757 Extreme, Foundry: list the master port of a LAG as a member of its
