@@ -268,6 +268,17 @@ sub layers : Tests(5) {
   is($test->{info}->layers(), undef, q(No data returns undef layers));
 }
 
+sub layers__no_answer_with_macs__returns_undef : Tests(2) {
+    my $test = shift;
+
+    $test->{info}{_layers} = undef;
+    ok( scalar keys %{ $test->{info}->fw_mac() },
+        q(The forwarding table has entries) );
+
+    my $layers = eval { $test->{info}->layers() } // $@;
+    is( $layers || undef, undef, q(An unanswered sysServices stays undef) );
+}
+
 sub os_ver : Tests(5) {
   my $test = shift;
 
