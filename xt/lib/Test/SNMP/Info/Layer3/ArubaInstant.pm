@@ -533,6 +533,106 @@ sub device_type : Tests(10) {
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'version 10 gateway retains existing class');
 }
 
+# Shapes from an AP-635 walk, AOS-10 10.7.2.1 (netdisco#1879): one AP, three
+# radios 16 addresses apart, the third down and serving no WLAN, and a hidden
+# companion SSID beside an open one.
+sub _load_aos10 {
+    my $info  = shift;
+    my $ap    = '2.0.0.0.95.253';
+    my $octets = sub { pack 'H*', '02000000ff' . shift };
+    my %store = (
+        i_index        => {2 => 2, 50 => 50},
+        i_name         => {2 => 'eth1', 50 => 'radio0_ssid_id0'},
+        i_description  => {2 => 'eth1', 50 => 'radio0_ssid_id0'},
+        i_type         => {2 => 'fastEther', 50 => 'radioMAC'},
+        i_up           => {2 => 'down', 50 => 'up'},
+        instant_ap_name   => {$ap => 'Suite 101'},
+        instant_ap_ip     => {$ap => '192.0.2.82'},
+        instant_ap_serial => {$ap => 'SERIAL0635'},
+        instant_ap_model  => {$ap => '635'},
+        instant_radio_mac => {
+            "$ap.0" => $octets->('d0'), "$ap.1" => $octets->('e0'),
+            "$ap.2" => $octets->('f0')},
+        instant_radio_channel =>
+            {"$ap.0" => '36E', "$ap.1" => '1', "$ap.2" => '5S'},
+        instant_radio_power  => {"$ap.0" => 18, "$ap.1" => 10, "$ap.2" => 23},
+        instant_radio_status => {"$ap.0" => 1, "$ap.1" => 1, "$ap.2" => 2},
+        instant_wlan_mac => {
+            "$ap.0" => $octets->('d0'), "$ap.1" => $octets->('e0'),
+            "$ap.2" => $octets->('d1'), "$ap.3" => $octets->('e1'),
+            "$ap.4" => $octets->('dd')},
+        instant_wlan_ssid => {
+            "$ap.0" => 'Guest', "$ap.1" => 'Guest',
+            "$ap.2" => '_owetm_Guest1896496128',
+            "$ap.3" => '_owetm_Guest1896496128', "$ap.4" => 'Watch'},
+        instant_client_mac =>
+            {'62.0.0.0.138.36' => pack('H*', '3e0000008a24')},
+        instant_client_bssid  => {'62.0.0.0.138.36' => $octets->('dd')},
+        instant_client_txrate => {'62.0.0.0.138.36' => 72},
+        # The AP lists the client in its bridge table too, on port 0
+        qb_fw_mac  => {'999.62.0.0.0.138.36' => pack('H*', '3e0000008a24')},
+        qb_fw_port => {'999.62.0.0.0.138.36' => 0},
+    );
+    $info->clear_cache();
+    $info->cache({
+        (map {("_$_" => 1)} keys %store),
+        _layers      => 72,
+        _description => 'AOS-10 (MODEL: 635), Version 10.7.2.1-10.7.2.1 SSR',
+        _id          => '.1.3.6.1.4.1.14823.1.2.125',
+        _instant_conductor_ip => '192.0.2.82',
+        _instant_master_ip    => '0.0.0.0',
+        store => \%store,
+    });
+    return $info;
+}
+
+sub aos10__three_radios__are_the_ports : Tests(7) {
+    my $info = _load_aos10(shift->{info});
+    my ($first, $second, $third)
+        = map {"2.0.0.0.95.253.$_.0"} 0 .. 2;
+
+    is($info->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'class');
+    is($info->os_ver(), '10.7.2.1', 'version');
+    is($info->serial(), 'SERIAL0635', 'serial of the conductor AP');
+
+    my $ignored    = $info->i_ignore();
+    my $interfaces = $info->interfaces();
+    cmp_deeply([sort grep {!$ignored->{$_}} keys %$interfaces],
+        [sort 2, $first, $second, $third], 'wired port and radios');
+    cmp_deeply($info->i_80211channel(),
+        {$first => 36, $second => 1, $third => 5}, 'channels without suffix');
+    is($info->i_up()->{$first}, 'up',   'radio in service');
+    is($info->i_up()->{$third}, 'down', 'radio out of service');
+}
+
+sub aos10__ssids__are_on_the_radio_that_serves_them : Tests(2) {
+    my $info = _load_aos10(shift->{info});
+    my ($first, $second) = map {"2.0.0.0.95.253.$_.0"} 0 .. 1;
+
+    cmp_deeply($info->i_ssidlist(), {
+        "$first.0"  => 'Guest', "$first.2" => '_owetm_Guest1896496128',
+        "$first.4"  => 'Watch',
+        "$second.1" => 'Guest', "$second.3" => '_owetm_Guest1896496128',
+    }, 'SSIDs');
+    is($info->i_ssidmac()->{"$first.4"}, '02:00:00:00:ff:dd', 'BSSID');
+}
+
+sub aos10__client__is_on_its_radio : Tests(4) {
+    my $info   = _load_aos10(shift->{info});
+    my $client = '62.0.0.0.138.36';
+
+    cmp_deeply($info->cd11_ssid(),   {$client => 'Watch'}, 'SSID');
+    cmp_deeply($info->cd11_txrate(), {$client => [72]},    'rate');
+
+    my $fw_mac  = $info->fw_mac();
+    my $fw_port = $info->fw_port();
+    my $index   = $info->bp_index();
+    is($fw_mac->{"instant.$client"}, '3e:00:00:00:8a:24', 'MAC');
+    cmp_deeply(
+        [grep {defined} map {$index->{$fw_port->{$_}}} keys %$fw_mac],
+        ['2.0.0.0.95.253.0.0'], 'one port, its radio');
+}
+
 # Shapes from the 8.13.3.1 cluster walk in issue #536: the conductor is named
 # by aiConductorIPAddress, and every AP has a serial and model.
 sub _load_cluster {
