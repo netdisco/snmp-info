@@ -506,7 +506,7 @@ sub dot11_cur_tx_pwr_mw : Tests(1) {
     };
 }
 
-sub device_type : Tests(9) {
+sub device_type : Tests(10) {
     my $test = shift;
     $test->SUPER::device_type();
     my $base = SNMP::Info->new(AutoSpecify => 0, Session => $test->mock_session);
@@ -517,17 +517,20 @@ sub device_type : Tests(9) {
     $test->{info}{_description} = 'AOS-8 (MODEL: 515), Version 8.13.0.1-8.13.0.1 LSR';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'newer AOS-8 description selected');
     $test->{info}{_description} = 'AOS-10 (MODEL: 635), Version 10.7.1.0-10.7.1.0 SSR';
-    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'AOS-10 description excluded');
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'AOS-10 description selected');
     # LibreNMS AP-105 capture: older Instant remains on the existing class.
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.2.71';
     $test->{info}{_description} = 'ArubaOS (MODEL: 105), Version 6.4.4.8-4.2.4.12';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'Instant 6.4 retains existing class');
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.2.107';
     $test->{info}{_description} = 'ArubaOS (MODEL: 515), Version 10.4.0.0';
-    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'AOS10 retains existing class');
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'version 10 under the ArubaOS name selected');
     $test->{info}{_description} = 'ArubaOS (MODEL: Aruba7210-US), Version 8.10.0.9';
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.1.32';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'controller retains existing class');
+    $test->{info}{_description} = 'ArubaOS (MODEL: Aruba9004), Version 10.4.0.0';
+    $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.1.56';
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'version 10 gateway retains existing class');
 }
 
 # Shapes from the 8.13.3.1 cluster walk in issue #536: the conductor is named
