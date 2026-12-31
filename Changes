@@ -9,6 +9,8 @@ Version 3.986001
 
   * #757 Extreme, Foundry: list the master port of a LAG as a member of its
     own LAG in agg_ports (netdisco#1897)
+  * #758 VOSS: report MAC addresses learned on an MLT at the master port of
+    the MLT
 
 Version 3.986000 (2026-12-26)
 
