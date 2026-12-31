@@ -4,6 +4,7 @@ Version 3.986001
 
   * #720 MikroTik: detect supported CSS106, CSS326 and CSS610 switches
     running SwOS, report Layer 2 and preserve device MAC and PoE data
+  * #761 AvayaGateway: add a class for Avaya media gateways (netdisco#1881)
 
   [ENHANCEMENTS]
 
