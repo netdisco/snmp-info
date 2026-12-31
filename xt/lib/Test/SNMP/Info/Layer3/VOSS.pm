@@ -208,6 +208,76 @@ sub bp_index : Tests(3) {
   can_ok($test->{info}, 'bp_index');
 }
 
+# Fabric Engine 9.4: a MAC learned on an MLT is on its rcMltIfIndex, which
+# BRIDGE-MIB does not list
+sub _prime_mlt_forwarding {
+  my ($test, $designated) = @_;
+
+  $test->{info}->cache({
+    '_qb_fw_port' => 1, '_bp_index' => 1, '_rc_mlt_index' => 1,
+    '_rc_mlt_dp'  => 1, '_rc_mlt_ports' => 1,
+    'store' => {
+      qb_fw_port => {
+        '10.2.0.0.0.0.1' => 6144,
+        '10.2.0.0.0.0.2' => 6153,
+        '10.2.0.0.0.0.3' => 196,
+      },
+      bp_index     => {map { $_ => $_ } 192 .. 196},
+      rc_mlt_index => {1 => 6144, 10 => 6153},
+      rc_mlt_dp    => $designated,
+      rc_mlt_ports => {1 => _port_list(192, 193), 10 => _port_list(194)},
+    },
+  });
+  return;
+}
+
+sub fw_port : Tests(4) {
+  my $test = shift;
+
+  can_ok($test->{info}, 'fw_port');
+  $test->_prime_mlt_forwarding({1 => 193, 10 => 194});
+
+  my $fw_port = $test->{info}->fw_port();
+  cmp_deeply($fw_port,
+    {
+      '10.2.0.0.0.0.1' => 193,
+      '10.2.0.0.0.0.2' => 194,
+      '10.2.0.0.0.0.3' => 196,
+    },
+    'A MAC on an MLT is on its designated port');
+
+  my $agg_ports = $test->{info}->agg_ports();
+  is($fw_port->{'10.2.0.0.0.0.1'}, $agg_ports->{192},
+    'That is the port agg_ports names');
+
+  my $bp_index = $test->{info}->bp_index();
+  cmp_deeply([grep { !defined $bp_index->{$_} } values %$fw_port], [],
+    'bp_index maps every port returned');
+}
+
+# rcMltDesignatedPort reads 536870912 once every member is down
+sub fw_port__designated_port_not_a_member__keeps_mlt_ifindex : Tests(1) {
+  my $test = shift;
+
+  $test->_prime_mlt_forwarding({1 => 536870912, 10 => 194});
+  is($test->{info}->fw_port()->{'10.2.0.0.0.0.1'}, 6144,
+    'Not the placeholder');
+}
+
+sub fw_port__no_mlt__returns_bridge_ports : Tests(2) {
+  my $test = shift;
+
+  $test->{info}->cache({
+    '_qb_fw_port' => 1,
+    'store'       => {qb_fw_port => {'10.2.0.0.0.0.3' => 196}},
+  });
+  cmp_deeply($test->{info}->fw_port(), {'10.2.0.0.0.0.3' => 196},
+    'Ports are unchanged');
+
+  $test->{info}->clear_cache();
+  is($test->{info}->fw_port(), undef, 'No forwarding table, no ports');
+}
+
 # Bit position is the ifIndex: Fabric Engine ports start at 192
 sub _port_list {
   my %member = map { $_ => 1 } @_;
