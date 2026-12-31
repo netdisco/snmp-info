@@ -2,6 +2,8 @@ Version 3.986002
 
   [BUG FIXES]
 
+  * #767 Fortinet: key IPv4 addresses by address on FortiOS 7.4 and 7.6, so
+    Netdisco finds the local subnets again (#724)
   * #768 ArubaInstant: report the access point's MAC address on Instant 8.x
     and AOS-10
   * #769 Juniper, Adtran, PacketFront: do not die when sysServices is not
