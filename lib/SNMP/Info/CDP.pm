@@ -80,7 +80,6 @@ $VERSION = '3.986001';
     'cdp_platform'     => \&SNMP::Info::munge_null,
     'cdp_domain'       => \&SNMP::Info::munge_null,
     'cdp_ver'          => \&SNMP::Info::munge_null,
-    'cdp_ip'           => \&SNMP::Info::munge_ip,
     'cdp_power'        => \&munge_power,
 );
 
