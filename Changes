@@ -1,3 +1,10 @@
+Version 3.986002
+
+  [BUG FIXES]
+
+  * #767 Fortinet: key IPv4 addresses by address on FortiOS 7.4 and 7.6, so
+    Netdisco finds the local subnets again (#724)
+
 Version 3.986001 (2026-12-31)
 
   [NEW FEATURES]
