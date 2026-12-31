@@ -157,8 +157,8 @@ $VERSION = '3.986000';
 *SNMP::Info::Layer3::Extreme::i_duplex_admin
     = \&SNMP::Info::MAU::mau_i_duplex_admin;
 
-# extremePortLoadshare2Table is indexed master.member; the master lists
-# itself as a member, which agg_ports leaves out
+# extremePortLoadshare2Table is indexed master.member; the master is a port
+# of the group and has a row for itself
 sub agg_ports {
     my $extreme = shift;
 
@@ -166,7 +166,7 @@ sub agg_ports {
     my %member_of;
     foreach my $iid ( keys %$loadshare ) {
         my ( $master, $member ) = split /\./, $iid;
-        next if !defined $member or $member eq $master;
+        next unless defined $member;
         $member_of{$member} = $master;
     }
     return \%member_of;
@@ -235,24 +235,7 @@ sub _lag_vendor_domains {
 sub _lag_vendor_groups {
     my ( $extreme, $groups ) = @_;
 
-    $extreme->_ex_loadshare_masters($groups);
     $extreme->_ex_mlag_ports($groups);
-    return;
-}
-
-# The master is a member of its own aggregate in lag_groups
-sub _ex_loadshare_masters {
-    my ( $extreme, $groups ) = @_;
-
-    my $loadshare = $extreme->ex_loadshare() || {};
-    foreach my $iid ( keys %$loadshare ) {
-        my ( $master, $member ) = split /\./, $iid;
-        next if !defined $member or $member ne $master;
-        my $record = $groups->{$master} or next;
-        $extreme->_lag_place_members( $groups, $master, { $master => 1 },
-            $record->{sources}{members}
-                || 'EXTREME-PORT-MIB::extremePortLoadshare2Status' );
-    }
     return;
 }
 
@@ -265,9 +248,11 @@ sub _ex_mlag_ports {
     foreach my $port ( keys %$ids ) {
         my $aggregate = _ex_aggregate_of( $groups, $port );
         my $members = $aggregate ? $groups->{$aggregate}{members} : {};
-        $aggregate
-            = $extreme->_ex_lone_mlag_port( $groups, $aggregate, $port )
-            unless scalar keys %$members;
+        if ( !scalar keys %$members ) {
+            $aggregate = $port;
+            $extreme->_lag_place_members( $groups, $port, { $port => 1 },
+                'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex' );
+        }
         $groups->{$aggregate}{mc} = {
             kind   => 'mlag',
             group  => $ids->{$port},
@@ -278,25 +263,6 @@ sub _ex_mlag_ports {
             = 'EXTREME-MLAG-MIB::extremeMlagPortId';
     }
     return;
-}
-
-# An MLAG port on a load sharing group of one, or on no load sharing group,
-# is its own aggregate; it is keyed by the load sharing master when it has one
-sub _ex_lone_mlag_port {
-    my ( $extreme, $groups, $aggregate, $port ) = @_;
-
-    my $loadshare = $extreme->ex_loadshare() || {};
-    my $key = $aggregate;
-    foreach my $iid ( keys %$loadshare ) {
-        my ( $master, $member ) = split /\./, $iid;
-        $key = $master if defined $member and $member eq $port;
-    }
-    $key = $port unless defined $key;
-    my $source = $key eq $port && !grep { /^\Q$key\E\./ } keys %$loadshare
-        ? 'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex'
-        : 'EXTREME-PORT-MIB::extremePortLoadshare2Status';
-    $extreme->_lag_place_members( $groups, $key, { $port => 1 }, $source );
-    return $key;
 }
 
 # The MLAG port is the aggregate's master or a single member of it
@@ -1976,8 +1942,9 @@ Returns reference to hash mapping VLAN id to domain key, from the index of
 
 Returns a reference to a hash mapping each member port ifIndex to the
 ifIndex of its load sharing master, from C<extremePortLoadshare2Table>.
-The table lists the master as a member of itself; that row is left out.
-Returns an empty hash when the device serves no load sharing rows.
+The master is a port of the group, so it maps to itself, and so does the
+only port of a one-port group. Returns an empty hash when the device serves
+no load sharing rows.
 
 =item $extreme->lag_groups()
 
@@ -2000,8 +1967,8 @@ port id (C<extremeMlagPortId>), C<domain> the peer name
 
 =item *
 
-An MLAG port whose load sharing group has only its master is an
-aggregate of its own, keyed by that master, with the port as its member.
+A load sharing group with one port is an aggregate with that port as its
+only member.
 
 =item *
 

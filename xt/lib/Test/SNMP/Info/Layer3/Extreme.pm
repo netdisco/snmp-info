@@ -1257,7 +1257,16 @@ sub agg_ports : Tests(2) {
     can_ok( $test->{info}, 'agg_ports' );
     $test->_prime_exos_mlag();
     cmp_deeply( $test->{info}->agg_ports(),
-        { 1002 => 1001 }, q(Loadshare member maps to master, master left out) );
+        { 1001 => 1001, 1002 => 1001 },
+        q(Every loadshare port maps to the master, the master included) );
+}
+
+sub agg_ports__one_port_group__maps_to_itself : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_lag( ex_loadshare => { '1005.1005' => 'active' } );
+    cmp_deeply( $test->{info}->agg_ports(),
+        { 1005 => 1005 }, q(The only port of a group is its own member) );
 }
 
 sub agg_ports__no_loadshare_rows__returns_empty : Tests(1) {
@@ -1330,7 +1339,7 @@ sub private_ex_text_address : Tests(5) {
         q(ex_text_address__long_text__finishes) );
 }
 
-sub lag_groups__mlag_port_alone__gets_own_record : Tests(7) {
+sub lag_groups__mlag_port_alone__gets_own_record : Tests(9) {
     my $test = shift;
 
     $test->_prime_exos_mlag();
@@ -1346,10 +1355,24 @@ sub lag_groups__mlag_port_alone__gets_own_record : Tests(7) {
             [$port], qq(Port $port is the member of its own record) );
         is( $groups->{$port}{mc}{group}, 20, q(... which keeps mc) );
     }
+    is( $groups->{1005}{sources}{members},
+        'agg_ports', q(A load sharing group's member comes from agg_ports) );
+    is( $groups->{1010}{sources}{members},
+        'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex',
+        q(A port with no load sharing row comes from the MLAG table) );
     is( $groups->{1010}{lacp}, 0, q(No IEEE identity: lacp 0) );
     is( $groups->{1001}{mc}{group}, 10, q(Other records unchanged) );
     ok( !exists $groups->{1002},
         q(A load sharing member does not get a record) );
+}
+
+sub lag_groups__one_port_group_no_mlag__gets_record : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_lag( ex_loadshare => { '1005.1005' => 'active' } );
+    my $groups = $test->{info}->lag_groups();
+    cmp_deeply( [ keys %{ $groups->{1005}{members} } ],
+        [1005], q(A one-port group is an aggregate without MLAG) );
 }
 
 sub lag_groups__lone_master_without_attached_row__members_has_source
@@ -1364,8 +1387,7 @@ sub lag_groups__lone_master_without_attached_row__members_has_source
     cmp_deeply( [ keys %{ $record->{members} } ],
         [1005], q(Lone master is its own member) );
     is( $record->{sources}{members},
-        'EXTREME-PORT-MIB::extremePortLoadshare2Status',
-        q(... and the member names the loadshare table) );
+        'agg_ports', q(... and agg_ports names the member) );
 }
 
 sub lag_groups_complete__vendor_walk_incomplete__returns_0 : Tests(2) {
