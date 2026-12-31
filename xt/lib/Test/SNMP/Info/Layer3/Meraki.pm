@@ -135,4 +135,36 @@ sub serial1 : Tests(3) {
   is($info->serial1(), undef, q(serial1__no_entity_serial__returns_undef));
 }
 
+# A phone on an MS150 port: cdpCacheTable is served, cdpGlobalRun is not
+sub c_ip__cdp_neighbor__is_listed : Tests(6) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->cache({
+    '_cdp_run' => undef, '_lldp_sys_cap' => undef,
+    '_cdp_addr' => 1, '_cdp_proto' => 1, '_cdp_dev_id' => 1,
+    '_cdp_dev_port' => 1, '_cdp_platform' => 1,
+    'store' => {
+      'cdp_addr'     => {'2.0' => pack('C4', 192, 0, 2, 118)},
+      'cdp_proto'    => {'2.0' => 'ip'},
+      'cdp_dev_id'   => {'2.0' => 'SEP02005E100036'},
+      'cdp_dev_port' => {'2.0' => 'SW PORT'},
+      'cdp_platform' => {'2.0' => 'Cisco IP Phone 7841'},
+    },
+  });
+  cmp_deeply($info->has_topo(), ['cdp'], q(CDP is the protocol in use));
+  cmp_deeply($info->c_ip(), {'2.0' => '192.0.2.118'}, q(Address));
+  cmp_deeply($info->c_if(), {'2.0' => 2}, q(Local port));
+  cmp_deeply($info->c_id(), {'2.0' => 'SEP02005E100036'}, q(Device ID));
+  cmp_deeply($info->c_port(), {'2.0' => 'SW PORT'}, q(Remote port));
+  cmp_deeply($info->c_platform(), {'2.0' => 'Cisco IP Phone 7841'},
+    q(Platform));
+}
+
+sub has_topo__no_cdp_rows__returns_undef : Tests(1) {
+  my $test = shift;
+
+  is($test->{info}->has_topo(), undef, q(No protocol without neighbors));
+}
+
 1;

@@ -37,8 +37,10 @@ use strict;
 use warnings;
 use Exporter;
 use SNMP::Info::Layer3;
+use SNMP::Info::CDP;
 
-@SNMP::Info::Layer3::Meraki::ISA       = qw/SNMP::Info::Layer3 Exporter/;
+@SNMP::Info::Layer3::Meraki::ISA
+    = qw/SNMP::Info::Layer3 SNMP::Info::CDP Exporter/;
 @SNMP::Info::Layer3::Meraki::EXPORT_OK = qw//;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
@@ -46,16 +48,24 @@ our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 $VERSION = '3.986000';
 
 %MIBS = (
+    %SNMP::Info::CDP::MIBS,
     %SNMP::Info::Layer2::MIBS, %SNMP::Info::Layer3::MIBS,
 );
 
 %GLOBALS = (
+    %SNMP::Info::CDP::GLOBALS,
     %SNMP::Info::Layer2::GLOBALS, %SNMP::Info::Layer3::GLOBALS,
 );
 
-%FUNCS = ( %SNMP::Info::Layer2::FUNCS, %SNMP::Info::Layer3::FUNCS, );
+%FUNCS = (
+    %SNMP::Info::CDP::FUNCS,
+    %SNMP::Info::Layer2::FUNCS, %SNMP::Info::Layer3::FUNCS,
+);
 
-%MUNGE = ( %SNMP::Info::Layer2::MUNGE, %SNMP::Info::Layer3::MUNGE, );
+%MUNGE = (
+    %SNMP::Info::CDP::MUNGE,
+    %SNMP::Info::Layer2::MUNGE, %SNMP::Info::Layer3::MUNGE,
+);
 
 sub layers {
     return '00000110';
@@ -321,13 +331,16 @@ SNMP::Info::Layer3::Meraki- SNMP Interface to L3 Devices, Meraki
 
 =head1 DESCRIPTION
 
-Subclass for Meraki devices
+Subclass for Meraki devices. Neighbors come from CDP: an MS150 switch serves
+F<CISCO-CDP-MIB> and no F<LLDP-MIB>.
 
 =head2 Inherited Classes
 
 =over
 
 =item SNMP::Info::Layer3
+
+=item SNMP::Info::CDP
 
 =back
 
@@ -339,11 +352,17 @@ Subclass for Meraki devices
 
 See L<SNMP::Info::Layer3> for its own MIB requirements.
 
+See L<SNMP::Info::CDP> for its own MIB requirements.
+
 =back
 
 =head2 Globals imported from SNMP::Info::Layer3
 
 See documentation in L<SNMP::Info::Layer3> for details.
+
+=head2 Globals imported from SNMP::Info::CDP
+
+See documentation in L<SNMP::Info::CDP> for details.
 
 =head1 GLOBALS
 
@@ -383,5 +402,9 @@ to a hash.
 =head2 Table Methods imported from SNMP::Info::Layer3
 
 See documentation in L<SNMP::Info::Layer3> for details.
+
+=head2 Table Methods imported from SNMP::Info::CDP
+
+See documentation in L<SNMP::Info::CDP> for details.
 
 =cut
