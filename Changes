@@ -10,6 +10,7 @@ Version 3.986002
     answered
   * #770 N2270: list wireless clients on their access point's radio
   * #771 Remove four unused %MUNGE entries
+  * #772 Extreme: report the VLAN of forwarding table entries on EXOS
 
 Version 3.986001 (2026-12-31)
 

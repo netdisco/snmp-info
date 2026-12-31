@@ -83,6 +83,9 @@ $VERSION = '3.986001';
     'ex_fw_mac'    => 'extremeFdbMacFdbMacAddress',
     'ex_fw_port'   => 'extremeFdbMacFdbPortIfIndex',
     'ex_fw_status' => 'extremeFdbMacFdbStatus',
+    # EXTREME-FDB-MIB:extremeFdbMacExosFdbTable
+    'ex_exos_fw_port'   => 'extremeFdbMacExosFdbPortIfIndex',
+    'ex_exos_fw_status' => 'extremeFdbMacExosFdbStatus',
     # EXTREME-VLAN-MIB:extremeVlanIfTable
     'ex_vlan_descr'     => 'extremeVlanIfDescr',
     'ex_vlan_global_id' => 'extremeVlanIfGlobalIdentifier',
@@ -434,11 +437,61 @@ sub _slot_factor {
     return 1000;
 }
 
-# Some versions of the Extreme firmware have vendor-specific tables
-# for this; those are ex_fw_*().  Some don't have these tables,
-# we use the BRIDGE-MIB tables if available then the ex_fw_*() methods.
+# Entries of extremeFdbMacExosFdbTable by index, MAC then VLAN ifIndex. EXOS
+# leaves Q-BRIDGE empty, and its BRIDGE-MIB table has no VLAN and one port per
+# MAC. Empty when Q-BRIDGE has rows, or when no port is a known ifIndex. All
+# fw_* methods and qb_fw_vlan read this one result, so their keys match.
+sub _exos_fdb {
+    my $extreme = shift;
+
+    return $extreme->{_exos_fdb} if $extreme->{_exos_fdb};
+
+    my %fdb;
+    my $ports
+        = keys %{ $extreme->qb_fw_port() || {} }
+        ? {}
+        : $extreme->ex_exos_fw_port() || {};
+    if ( keys %$ports ) {
+        my $status      = $extreme->ex_exos_fw_status() || {};
+        my $vlan_ids    = $extreme->ex_vlan_id()        || {};
+        my %bridge_port = reverse %{ $extreme->bp_index() };
+        foreach my $idx ( keys %$ports ) {
+
+            # Port 0, not learned, has no bridge port either
+            my $port = $bridge_port{ $ports->{$idx} };
+            next unless defined $port;
+
+            my @mac  = split /\./, $idx;
+            my $vlan = pop @mac;
+            $fdb{$idx} = {
+                mac    => join( ':', map { sprintf '%02x', $_ } @mac ),
+                port   => $port,
+                status => $status->{$idx},
+                vlan   => $vlan_ids->{$vlan},
+            };
+        }
+    }
+    return $extreme->{_exos_fdb} = \%fdb;
+}
+
+# One field of _exos_fdb by index, without the entries lacking it.
+sub _exos_fdb_column {
+    my ( $extreme, $field ) = @_;
+
+    my $fdb = $extreme->_exos_fdb();
+    return {
+        map  { $_ => $fdb->{$_}{$field} }
+        grep { defined $fdb->{$_}{$field} } keys %$fdb
+    };
+}
+
+# Q-BRIDGE first, then the EXOS table, then BRIDGE-MIB, then the older vendor
+# table, ex_fw_*(), which some versions of the Extreme firmware have.
 sub fw_mac {
     my $extreme = shift;
+
+    return $extreme->_exos_fdb_column('mac')
+        if keys %{ $extreme->_exos_fdb() };
 
     my $fw_m = $extreme->SUPER::fw_mac();
     return $fw_m if (keys %$fw_m);
@@ -449,6 +502,9 @@ sub fw_mac {
 sub fw_port {
     my $extreme = shift;
 
+    return $extreme->_exos_fdb_column('port')
+        if keys %{ $extreme->_exos_fdb() };
+
     my $fw_p = $extreme->SUPER::fw_port();
     return $fw_p if (keys %$fw_p);
 
@@ -458,10 +514,23 @@ sub fw_port {
 sub fw_status {
     my $extreme   = shift;
 
+    return $extreme->_exos_fdb_column('status')
+        if keys %{ $extreme->_exos_fdb() };
+
     my $fw_s = $extreme->SUPER::fw_status();
     return $fw_s if (keys %$fw_s);
 
     return $extreme->ex_fw_status();
+}
+
+sub qb_fw_vlan {
+    my $extreme = shift;
+    my $partial = shift;
+
+    return $extreme->_exos_fdb_column('vlan')
+        if keys %{ $extreme->_exos_fdb() };
+
+    return $extreme->SUPER::qb_fw_vlan($partial);
 }
 
 # Mapping the virtual VLAN interfaces:
@@ -1561,15 +1630,37 @@ Ignores VLAN meta interfaces and loopback
 
 =item $extreme->fw_mac()
 
-(C<extremeFdbMacFdbMacAddress>)
+Returns reference to hash of forwarding table MAC addresses.
+
+C<fw_mac()>, C<fw_port()>, C<fw_status()> and C<qb_fw_vlan()> read the first
+of these with entries, and share its keys: C<dot1qTpFdbTable>,
+C<extremeFdbMacExosFdbTable>, C<dot1dTpFdbTable>, C<extremeFdbMacFdbTable>.
+ExtremeXOS answers from C<extremeFdbMacExosFdbTable>, which lists a MAC once
+for each VLAN it is in.  The last two give no VLAN.
+
+(C<extremeFdbMacExosFdbMacAddress>, C<extremeFdbMacFdbMacAddress>)
 
 =item $extreme->fw_port()
 
-(C<extremeFdbMacFdbPortIfIndex>)
+Returns reference to hash of forwarding table entries mapped to bridge
+ports.  Entries of C<extremeFdbMacExosFdbTable> with no learned port are left
+out.
+
+(C<extremeFdbMacExosFdbPortIfIndex>, C<extremeFdbMacFdbPortIfIndex>)
 
 =item $extreme->fw_status()
 
-(C<extremeFdbMacFdbStatus>)
+Returns reference to hash of forwarding table entry status.
+
+(C<extremeFdbMacExosFdbStatus>, C<extremeFdbMacFdbStatus>)
+
+=item $extreme->qb_fw_vlan()
+
+Returns reference to hash of forwarding table entry VLAN IDs, keyed like
+C<fw_mac()>.  An entry of C<extremeFdbMacExosFdbTable> whose VLAN has no ID in
+C<extremeVlanIfVlanId> is left out.
+
+(C<extremeFdbMacExosFdbVlanIfIndex>)
 
 =item $extreme->lldp_if()
 
