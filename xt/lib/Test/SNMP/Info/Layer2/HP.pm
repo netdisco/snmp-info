@@ -176,4 +176,51 @@ sub model : Tests(25) {
   }
 }
 
+# Instant On switches are not in HP-ICF-OID; sysDescr has the part number.
+sub instant_on : Tests(8) {
+    my $test = shift;
+    my $info = $test->{info};
+
+    $info->clear_cache();
+    my $branch = '.1.3.6.1.4.1.11.2.3.7.11';
+    my $jl686a
+        = 'Aruba Instant On 1930 48G Class4 PoE 4SFP/SFP+ 370W Switch JL686A, '
+        . 'InstantOn_1930_1.0.5.0 (139), Linux 4.4.120, U-Boot 2013.01 (V1.0.1.29)';
+    my $jl806a
+        = 'HPE Networking Instant On Switch 24p Gigabit 2p 10GBT 2p SFP+ 1960 '
+        . 'JL806A, InstantOn_1960_3.0.0.0 (12)';
+
+    $info->cache(
+        {   _layers      => 6,
+            _id          => "$branch.200",
+            _description => $jl686a,
+            _os_version  => undef,
+            _os_version2 => undef,
+            store        => {}
+        }
+    );
+    is( $info->device_type(), 'SNMP::Info::Layer2::HP',
+        '1930 uses the HP class' );
+    is( $info->model(),  'JL686A',  '1930 model from sysDescr' );
+    is( $info->os_ver(), '1.0.5.0', '1930 version from sysDescr' );
+
+    $info->{_id}          = "$branch.196";
+    $info->{_description} = $jl806a;
+    is( $info->model(),  'JL806A',  '1960 model from sysDescr' );
+    is( $info->os_ver(), '3.0.0.0', '1960 version from sysDescr' );
+
+    ( my $jl806b = $jl806a ) =~ s/JL806A/JL806B/;
+    $info->{_description} = $jl806b;
+    is( $info->model(), 'JL806B', 'Part number of a later revision' );
+
+    $info->{_description} = 'Some other switch';
+    like( $info->model(), qr/\.196$/,
+        'No part number keeps the sysObjectID' );
+
+    $info->{_id}          = "$branch.27";
+    $info->{_description} = $jl686a;
+    unlike( $info->model(), qr/JL686A/,
+        'A known sysObjectID is not overridden' );
+}
+
 1;

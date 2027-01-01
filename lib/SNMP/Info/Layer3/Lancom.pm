@@ -71,7 +71,7 @@ sub vendor {
 
 sub model {
     my $self = shift;
-    return $self->lancom_model();
+    return $self->lancom_model() || $self->SUPER::model();
 }
 
 sub serial {
@@ -159,7 +159,7 @@ Returns C<'lancom'>.
 
 =item $lancom->model()
 
-Returns the LANCOM model name.
+Returns the LANCOM model name. Falls back to the C<sysObjectID>.
 
 =item $lancom->serial()
 

@@ -321,6 +321,9 @@ sub os_ver {
     if ( $descr =~ m/revision ([A-Z]{1}\.\d{2}\.\d{2})/ ) {
         return $1;
     }
+
+    # Instant On: "InstantOn_1930_1.0.5.0 (139)"
+    return $1 if $descr =~ /\bInstantOn_\w+?_(\d+(?:\.\d+)+)/;
     return;
 }
 
@@ -341,6 +344,13 @@ sub model {
     return unless defined $id;
     my $model = SNMP::Info::_translate_oid($id);
     return $id unless defined $model;
+
+    # HP-ICF-OID does not list the Instant On switches, whose sysDescr has
+    # the part number: "... 370W Switch JL686A, InstantOn_1930_1.0.5.0 (139)"
+    if ( $model =~ /\.\d+\z/ ) {
+        my $descr = $hp->description() || '';
+        return $1 if $descr =~ /\b(J[A-Z]\d{3}[A-Z]), InstantOn_/;
+    }
 
     $model =~ s/^(?:hpSwitch|arubaSwitch|aruba(?=JL\d))//i;
 
@@ -721,7 +731,8 @@ Returns bytes of used memory
 
 =item $hp->model()
 
-Returns the model number of the HP Switch.  Will translate between the HP Part
+Returns the model number of the HP Switch.  For an Instant On switch this is
+the part number in the description field.  Will translate between the HP Part
 number and the common model number with this map :
 
  %MODEL_MAP = (

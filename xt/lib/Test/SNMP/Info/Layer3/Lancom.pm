@@ -56,14 +56,21 @@ sub vendor : Tests(2) {
   is($test->{info}->vendor(), 'lancom', q(Vendor returns 'lancom'));
 }
 
-sub model : Tests(3) {
-  my $test = shift;
+sub model : Tests(4) {
+    my $test = shift;
 
-  can_ok($test->{info}, 'model');
-  is($test->{info}->model(), 'LANCOM 1926VAG', q(Model is expected value));
+    can_ok( $test->{info}, 'model' );
+    is( $test->{info}->model(), 'LANCOM 1926VAG',
+        q(Model is expected value) );
 
-  $test->{info}->clear_cache();
-  is($test->{info}->model(), undef, q(No model data returns undef));
+    $test->{info}{_lancom_model} = undef;
+    $test->{info}{_id}           = '.1.3.6.1.4.1.2356.800.3.2313';
+    like( $test->{info}->model(),
+        qr/2356\.800\.3\.2313$/,
+        q(No model name falls back to the sysObjectID) );
+
+    $test->{info}->clear_cache();
+    is( $test->{info}->model(), undef, q(No model data returns undef) );
 }
 
 sub serial : Tests(3) {
