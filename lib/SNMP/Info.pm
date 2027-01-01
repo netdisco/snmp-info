@@ -1103,6 +1103,12 @@ Subclass for LANCOM devices running LCOS.
 
 See documentation in L<SNMP::Info::Layer3::Lancom> for details.
 
+=item SNMP::Info::Layer3::LancomSX
+
+Subclass for LANCOM switches running LCOS SX.
+
+See documentation in L<SNMP::Info::Layer3::LancomSX> for details.
+
 =item SNMP::Info::Layer3::Lantronix
 
 Subclass for Lantronix devices.
@@ -2894,6 +2900,11 @@ sub device_type {
     # of the enterprise keeps Layer3::Fortinet.
     return 'SNMP::Info::Layer2::FortiAP'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.12356\.120(?:\.|$)/;
+
+    # LANCOM switches register under 2356.14.8 (LCOS SX 4) and 2356.16.8
+    # (LCOS SX 5). The enterprise map sends LANCOM routers to Layer3::Lancom.
+    return 'SNMP::Info::Layer3::LancomSX'
+        if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.2356\.1[46]\.8\./;
 
     # Tachyon TNA radios register under 57344.1 and may not implement
     # sysServices; the TNS switches under 57344.2 keep the generic classes.
