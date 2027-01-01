@@ -121,7 +121,7 @@ sub cdp_cap : Tests(4) {
   cmp_deeply($test->{info}->cdp_cap(), {}, q(No data returns empty hash));
 }
 
-sub cdp_id : Tests(4) {
+sub cdp_id : Tests(6) {
   my $test = shift;
 
   can_ok($test->{info}, 'cdp_id');
@@ -136,6 +136,33 @@ sub cdp_id : Tests(4) {
 
   cmp_deeply($test->{info}->cdp_id(),
     $expected, q(Remote ID text has expected value));
+
+  # A six-character name is as long as a packed MAC
+  my %names = (
+    '3.1' => 'dista1',
+    '3.2' => 'AN-1-A',
+    '3.3' => 'sw_1.a',
+    '3.4' => 'abc123',
+    '3.5' => '1-east',
+  );
+  $test->{info}{store}{cdp_dev_id} = {%names};
+
+  cmp_deeply($test->{info}->cdp_id(),
+    \%names, q(Remote ID six-character name is not read as a MAC));
+
+  # The last two are all printable, but are not names
+  my @macs = qw(00:1b:3f:55:03:00 e8:39:35:f1:73:b1 84:34:97:b6:b8:da
+    78:48:59:2c:42:43 2d:48:59:41:42:43);
+  my %packed;
+  my %expected_macs;
+  foreach my $index (0 .. $#macs) {
+    $packed{"4.$index"} = pack('C6', map {hex} split /:/, $macs[$index]);
+    $expected_macs{"4.$index"} = $macs[$index];
+  }
+  $test->{info}{store}{cdp_dev_id} = \%packed;
+
+  cmp_deeply($test->{info}->cdp_id(),
+    \%expected_macs, q(Remote ID packed MACs are still read as MACs));
 
   $test->{info}->clear_cache();
   cmp_deeply($test->{info}->cdp_id(), {}, q(No data returns empty hash));
