@@ -1,5 +1,9 @@
 Version 3.986002
 
+  [NEW FEATURES]
+
+  * #723 Cisco Catalyst SD-WAN (Viptela) controller support
+
   [BUG FIXES]
 
   * #767 Fortinet: key IPv4 addresses by address on FortiOS 7.4 and 7.6, so
