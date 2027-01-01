@@ -2,7 +2,7 @@ NAME
     SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 VERSION
-    SNMP::Info - Version 3.986001
+    SNMP::Info - Version 3.986002
 
 AUTHOR
     SNMP::Info is maintained by team of Open Source authors headed by Eric
@@ -922,6 +922,11 @@ SUBCLASSES
 
             See documentation in SNMP::Info::Layer3::Lancom for details.
 
+        SNMP::Info::Layer3::LancomSX
+            Subclass for LANCOM switches running LCOS SX.
+
+            See documentation in SNMP::Info::Layer3::LancomSX for details.
+
         SNMP::Info::Layer3::Lantronix
             Subclass for Lantronix devices.
 
@@ -1193,6 +1198,12 @@ SUBCLASSES
 
             See documentation in SNMP::Info::Layer7::Stormshield for
             details.
+
+        SNMP::Info::Layer7::Viptela
+            Subclass for Cisco Catalyst SD-WAN (formerly Viptela)
+            controllers.
+
+            See documentation in SNMP::Info::Layer7::Viptela for details.
 
 Thanks
     Thanks for testing and coding help (in no particular order) to :

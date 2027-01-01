@@ -39,7 +39,7 @@ use SNMP::Info::Bridge;
 
 our ( $VERSION, $DEBUG, %MIBS, %FUNCS, %GLOBALS, %MUNGE, $INIT );
 
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 %MIBS = (
     %SNMP::Info::Bridge::MIBS,

@@ -4,7 +4,7 @@ use warnings;
 use strict;
 
 our ($VERSION);
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 use PPI;
 use Class::ISA;  ## no critic

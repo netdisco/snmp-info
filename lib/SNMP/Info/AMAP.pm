@@ -39,7 +39,7 @@ use SNMP::Info;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $MAX_NEIGHBOR_ROWS);
 
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 # A neighbor has a row for each of its links and addresses
 $MAX_NEIGHBOR_ROWS = 100_000;

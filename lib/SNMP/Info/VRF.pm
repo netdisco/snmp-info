@@ -38,7 +38,7 @@ use SNMP::Info;
 
 our ( $VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE );
 
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 %MIBS = (
     'MPLS-L3VPN-STD-MIB' => 'mplsL3VpnConfiguredVrfs',

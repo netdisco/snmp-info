@@ -45,7 +45,7 @@ use SNMP::Info::CDP;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 %MIBS = (
     %SNMP::Info::CDP::MIBS,

@@ -41,7 +41,7 @@ use SNMP::Info;
 
 our ($VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE);
 
-$VERSION = '3.986001';
+$VERSION = '3.986002';
 
 %MIBS = ( 'EtherLike-MIB' => 'etherMIB' );
 
