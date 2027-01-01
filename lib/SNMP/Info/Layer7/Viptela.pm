@@ -9,20 +9,21 @@ our @ISA = qw/SNMP::Info::Layer7 Exporter/;
 our @EXPORT_OK = qw//;
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer7::MIBS,
-    'VIPTELA-DEVICES'     => 'vsmart',
-    'VIPTELA-OPER-SYSTEM' => 'systemStatusVersion',
 );
 
 %GLOBALS = (
     %SNMP::Info::Layer7::GLOBALS,
-    'os_ver'           => 'VIPTELA-OPER-SYSTEM::systemStatusVersion',
-    'viptela_services' => 'VIPTELA-OPER-SYSTEM::systemStatusServices',
-    'viptela_serial'   =>
-        'VIPTELA-OPER-SYSTEM::systemStatusSystemChassisSerialNumber',
+
+    # VIPTELA-OPER-SYSTEM objects are read by OID until the MIB is in a
+    # netdisco-mibs release, netdisco/netdisco-mibs#314: systemStatusVersion,
+    # systemStatusServices, systemStatusSystemChassisSerialNumber
+    'os_ver'           => '.1.3.6.1.4.1.41916.11.1.2.0',
+    'viptela_services' => '.1.3.6.1.4.1.41916.11.1.31.0',
+    'viptela_serial'   => '.1.3.6.1.4.1.41916.11.1.64.0',
 );
 
 %FUNCS = (
@@ -31,6 +32,37 @@ $VERSION = '3.986000';
 
 %MUNGE = (
     %SNMP::Info::Layer7::MUNGE,
+);
+
+# sysObjectID names from VIPTELA-DEVICES, until netdisco/netdisco-mibs#314 is
+# released
+my %MODELS = (
+    1   => 'vsmart',
+    2   => 'vmanage',
+    3   => 'vbondSoftware',
+    12  => 'vedgeCloud',
+    101 => 'nfvis-ENCS5100',
+    102 => 'nfvis-ENCS5400',
+    103 => 'nfvis-UCSC-M5',
+    104 => 'nfvis-UCSC-E',
+    105 => 'nfvis-CSP2100',
+    106 => 'nfvis-CSP2100-X1',
+    107 => 'nfvis-CSP2100-X2',
+    108 => 'nfvis-CSP-5444',
+    109 => 'nfvis-CSP-5456',
+    110 => 'nfvis-C8200-UCPE',
+    111 => 'nfvis-C8200-UCPEVM',
+    112 => 'nfvis-CSP-5400',
+    113 => 'nfvis-CSP-5216',
+    114 => 'nfvis-CSP-5228',
+    115 => 'nfvis-CSP-5436',
+    116 => 'nfvis-UCSC-C240-M6SN',
+    117 => 'nfvis-UCSC-C240-M6N',
+    118 => 'nfvis-UCSC-C240-M6SX',
+    119 => 'nfvis-UCSC-C240-M6S',
+    120 => 'nfvis-UCSC-C220-M6S',
+    121 => 'nfvis-UCSC-C220-M6N',
+    122 => 'nfvis-C8300-UCPE-1N20',
 );
 
 sub vendor { return 'cisco'; }
@@ -43,7 +75,10 @@ sub model {
     my $services = $viptela->viptela_services() || '';
     return 'vbond' if $services =~ /\bvbond\b/i;
 
-    my $model = $viptela->SUPER::model();
+    my $id = $viptela->id() || '';
+    my ($device) = $id =~ /^\.?1\.3\.6\.1\.4\.1\.41916\.3\.2\.(\d+)\z/;
+    my $model = defined $device ? $MODELS{$device} : undef;
+    $model = $viptela->SUPER::model() unless defined $model;
     return 'vbond' if defined $model and $model eq 'vbondSoftware';
     return $model;
 }
@@ -101,13 +136,10 @@ is not implemented.
 
 =head2 Required MIBs
 
+No vendor-specific MIB is required. The F<VIPTELA-OPER-SYSTEM> objects are
+queried using numeric OIDs.
+
 =over
-
-=item F<VIPTELA-DEVICES>
-
-=item F<VIPTELA-OPER-SYSTEM>
-
-Both are available in the C<viptela> directory of netdisco-mibs.
 
 =item Inherited Classes' MIBs
 
@@ -133,8 +165,8 @@ Returns the software version (C<systemStatusVersion>).
 
 =item $viptela->model()
 
-Returns the name of the C<sysObjectID>, such as C<vsmart> or C<vmanage>.
-Returns C<vbond> for a vEdge Cloud running the vBond service.
+Returns the F<VIPTELA-DEVICES> name of the C<sysObjectID>, such as C<vsmart>
+or C<vmanage>. Returns C<vbond> for a vEdge Cloud running the vBond service.
 
 =item $viptela->serial()
 

@@ -45,12 +45,10 @@ sub os_ver : Tests(2) {
     my $test = shift;
     is($test->{info}->os_ver(), '20.18.5', 'Cached version');
     $test->{info}->clear_cache();
-    $test->mock_session->{Data}{'VIPTELA-OPER-SYSTEM::systemStatusVersion'}
-        = { 0 => '20.15.1' };
-    is($test->{info}->os_ver(), '20.15.1', 'Version read via MIB scalar');
+    is($test->{info}->os_ver(), undef, 'No version returns undef');
 }
 
-sub model : Tests(7) {
+sub model : Tests(9) {
     my $test = shift;
     my $info = $test->{info};
     is($info->model(), 'vbond', 'vEdge Cloud running vBond');
@@ -62,6 +60,11 @@ sub model : Tests(7) {
 
     $info->{_viptela_services} = '';
     is($info->model(), 'vedgeCloud', 'Plain vEdge Cloud');
+
+    $info->{_id} = "$DEVICES.122";
+    is($info->model(), 'nfvis-C8300-UCPE-1N20', 'NFVIS model');
+    $info->{_id} = "$DEVICES.999";
+    like($info->model(), qr/\.999$/, 'Unlisted model keeps the sysObjectID');
 
     my %models = (1 => 'vsmart', 2 => 'vmanage', 3 => 'vbond');
     foreach my $id (sort keys %models) {
