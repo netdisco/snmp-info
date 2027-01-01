@@ -17,6 +17,7 @@ Version 3.986002
   * #772 Extreme: report the VLAN of forwarding table entries on EXOS
   * #773 CDP: keep six-character device names in cdp_id
   * #775 Lancom, HP: report model and version on LCOS SX and Instant On switches
+  * #776 VOSS, Passport, Baystack, Extreme: read back the PVID of a port
   * #777 LLDP: return the same address for a neighbor every time
 
 Version 3.986001 (2026-12-31)

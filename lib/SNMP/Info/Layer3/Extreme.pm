@@ -618,6 +618,8 @@ sub i_vlan {
     return;
 }
 
+sub i_pvid { goto &i_vlan }
+
 sub _xos_i_vlan {
     my $extreme = shift;
     my $partial = shift;
@@ -1680,6 +1682,10 @@ used, since it is keyed by STP domain.
 =item $extreme->i_vlan()
 
 Returns a mapping between C<ifIndex> and the VLAN.
+
+=item $extreme->i_pvid()
+
+Returns a mapping between C<ifIndex> and the PVID, as set by set_i_pvid().
 
 =item $extreme->i_vlan_membership()
 
