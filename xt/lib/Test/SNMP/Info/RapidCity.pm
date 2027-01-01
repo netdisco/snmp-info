@@ -449,4 +449,26 @@ sub set_i_duplex_admin : Tests(2) {
     'set_i_duplex_admin__autoneg_on__disables_then_sets');
 }
 
+sub i_pvid : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'i_pvid' );
+
+    $test->_prime_port_vlans(
+        {   1 => { type => 'access', pvid => 315, vlans => [315] },
+            2 => { type => 'trunk',  pvid => 319, vlans => [ 315, 319 ] },
+        }
+    );
+    is_deeply(
+        $test->{info}->i_pvid(),
+        { 1 => 315, 2 => 319 },
+        'PVID of every port'
+    );
+
+    # Read back from the device after set_i_pvid
+    $test->{info}{sess}{Data}{'RAPID-CITY::rcVlanPortDefaultVlanId'}
+        = { 2 => 315 };
+    is( $test->{info}->i_pvid(2)->{2}, 315, 'PVID of one port' );
+}
+
 1;

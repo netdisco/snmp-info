@@ -357,6 +357,9 @@ sub i_vlan {
     return $i_pvid;
 }
 
+# Reads the column set_i_pvid writes
+sub i_pvid { goto &i_vlan }
+
 sub i_vlan_membership {
     my $rapidcity = shift;
 
@@ -1633,6 +1636,10 @@ C<rcPortTable>.  L<SNMP::Info::RapidCityLegacy> adds the CPU Ethernet ports.
 =item $rapidcity->i_vlan()
 
 Returns a mapping between C<ifIndex> and the PVID or default VLAN.
+
+=item $rapidcity->i_pvid()
+
+Returns a mapping between C<ifIndex> and the PVID, as set by set_i_pvid().
 
 =item $rapidcity->i_vlan_membership()
 

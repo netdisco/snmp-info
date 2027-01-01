@@ -239,6 +239,23 @@ sub set_i_vlan : Tests(7) {
   );
 }
 
+sub i_pvid : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'i_pvid' );
+
+    $test->_prime_qbridge_vlans();
+    is_deeply(
+        $test->{info}->i_pvid(),
+        { 1001 => 10, 1002 => 1 },
+        'PVID of every port'
+    );
+
+    # Read back from the device after set_i_pvid
+    $test->{info}{sess}{Data}{'Q-BRIDGE-MIB::dot1qPvid'} = { 1 => 20 };
+    is( $test->{info}->i_pvid(1001)->{1001}, 20, 'PVID of one port' );
+}
+
 sub set_i_pvid : Tests(5) {
   my $test = shift;
 
