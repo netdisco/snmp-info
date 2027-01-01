@@ -514,11 +514,15 @@ sub set_i_vlan {
         return;
     }
 
-    # Check that haven't been given the same VLAN we are currently using
+    # Nothing to change, as after set_i_pvid() on an untagPvidOnly port
     if ( $old_vlan_id eq $new_vlan_id ) {
+        my $members = $rapidcity->_vlan_port_list($new_vlan_id) or return;
+        return 1 if $members->[$ifindex];
+
         $rapidcity->error_throw(
-            "Current PVID: $old_vlan_id and New VLAN: $new_vlan_id the same, no change."
-        );
+            "IfIndex: $ifindex has PVID: $new_vlan_id but is not a member of"
+                . " VLAN: $new_vlan_id, no change. Add the port to the VLAN"
+                . " on the device" );
         return;
     }
 
@@ -2399,6 +2403,8 @@ membership and PVID (default VLAN).  This method should only be used on ports
 that send their PVID untagged: end station ports, and ports that untag only
 the PVID (C<untagPvidOnly>), such as a phone port with a tagged voice VLAN.
 Other tagged VLANs on the port are left as they are.
+
+Returns true without changing anything when the port already has this VLAN.
 
   Example:
   my %if_map = reverse %{$rapidcity->interfaces()};

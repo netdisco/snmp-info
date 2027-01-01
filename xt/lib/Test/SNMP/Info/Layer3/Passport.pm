@@ -843,6 +843,31 @@ sub set_i_vlan : Tests(4) {
     'set_i_vlan__tagged_pvid__refuses');
 }
 
+# Netdisco calls set_i_pvid first, so the PVID can be right already
+sub set_i_vlan__pvid_already_set : Tests(5) {
+    my $test = shift;
+    my $info = $test->{info};
+
+    my $sess = $test->_prime_session_port(
+        type    => 'trunk',
+        tagging => 'untagPvidOnly',
+        pvid    => 331,
+        members => { 315 => 1, 331 => 1 }
+    );
+    ok( $info->set_i_vlan( 331, 5 ), 'Succeeds on a member port' );
+    is_deeply( $sess->{_sets}, [], 'No set is sent' );
+
+    $sess = $test->_prime_session_port(
+        type    => 'access',
+        tagging => 'false',
+        pvid    => 331,
+        members => { 315 => 1 }
+    );
+    ok( !$info->set_i_vlan( 331, 5 ), 'Fails on a port not in the VLAN' );
+    like( $info->error(), qr/not a member of VLAN: 331/, '... and says why' );
+    is_deeply( $sess->{_sets}, [], 'No set is sent' );
+}
+
 sub set_i_pvid : Tests(4) {
   my $test = shift;
 
