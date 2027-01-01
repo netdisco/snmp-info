@@ -506,7 +506,7 @@ sub dot11_cur_tx_pwr_mw : Tests(1) {
     };
 }
 
-sub device_type : Tests(9) {
+sub device_type : Tests(10) {
     my $test = shift;
     $test->SUPER::device_type();
     my $base = SNMP::Info->new(AutoSpecify => 0, Session => $test->mock_session);
@@ -517,17 +517,120 @@ sub device_type : Tests(9) {
     $test->{info}{_description} = 'AOS-8 (MODEL: 515), Version 8.13.0.1-8.13.0.1 LSR';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'newer AOS-8 description selected');
     $test->{info}{_description} = 'AOS-10 (MODEL: 635), Version 10.7.1.0-10.7.1.0 SSR';
-    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'AOS-10 description excluded');
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'AOS-10 description selected');
     # LibreNMS AP-105 capture: older Instant remains on the existing class.
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.2.71';
     $test->{info}{_description} = 'ArubaOS (MODEL: 105), Version 6.4.4.8-4.2.4.12';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'Instant 6.4 retains existing class');
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.2.107';
     $test->{info}{_description} = 'ArubaOS (MODEL: 515), Version 10.4.0.0';
-    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'AOS10 retains existing class');
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'version 10 under the ArubaOS name selected');
     $test->{info}{_description} = 'ArubaOS (MODEL: Aruba7210-US), Version 8.10.0.9';
     $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.1.32';
     is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'controller retains existing class');
+    $test->{info}{_description} = 'ArubaOS (MODEL: Aruba9004), Version 10.4.0.0';
+    $test->{info}{_id} = '.1.3.6.1.4.1.14823.1.1.56';
+    is($test->{info}->device_type(), 'SNMP::Info::Layer3::Aruba', 'version 10 gateway retains existing class');
+}
+
+# Shapes from an AP-635 walk, AOS-10 10.7.2.1 (netdisco#1879): one AP, three
+# radios 16 addresses apart, the third down and serving no WLAN, and a hidden
+# companion SSID beside an open one.
+sub _load_aos10 {
+    my $info  = shift;
+    my $ap    = '2.0.0.0.95.253';
+    my $octets = sub { pack 'H*', '02000000ff' . shift };
+    my %store = (
+        i_index        => {2 => 2, 50 => 50},
+        i_name         => {2 => 'eth1', 50 => 'radio0_ssid_id0'},
+        i_description  => {2 => 'eth1', 50 => 'radio0_ssid_id0'},
+        i_type         => {2 => 'fastEther', 50 => 'radioMAC'},
+        i_up           => {2 => 'down', 50 => 'up'},
+        instant_ap_name   => {$ap => 'Suite 101'},
+        instant_ap_ip     => {$ap => '192.0.2.82'},
+        instant_ap_serial => {$ap => 'SERIAL0635'},
+        instant_ap_model  => {$ap => '635'},
+        instant_radio_mac => {
+            "$ap.0" => $octets->('d0'), "$ap.1" => $octets->('e0'),
+            "$ap.2" => $octets->('f0')},
+        instant_radio_channel =>
+            {"$ap.0" => '36E', "$ap.1" => '1', "$ap.2" => '5S'},
+        instant_radio_power  => {"$ap.0" => 18, "$ap.1" => 10, "$ap.2" => 23},
+        instant_radio_status => {"$ap.0" => 1, "$ap.1" => 1, "$ap.2" => 2},
+        instant_wlan_mac => {
+            "$ap.0" => $octets->('d0'), "$ap.1" => $octets->('e0'),
+            "$ap.2" => $octets->('d1'), "$ap.3" => $octets->('e1'),
+            "$ap.4" => $octets->('dd')},
+        instant_wlan_ssid => {
+            "$ap.0" => 'Guest', "$ap.1" => 'Guest',
+            "$ap.2" => '_owetm_Guest1896496128',
+            "$ap.3" => '_owetm_Guest1896496128', "$ap.4" => 'Watch'},
+        instant_client_mac =>
+            {'62.0.0.0.138.36' => pack('H*', '3e0000008a24')},
+        instant_client_bssid  => {'62.0.0.0.138.36' => $octets->('dd')},
+        instant_client_txrate => {'62.0.0.0.138.36' => 72},
+        # The AP lists the client in its bridge table too, on port 0
+        qb_fw_mac  => {'999.62.0.0.0.138.36' => pack('H*', '3e0000008a24')},
+        qb_fw_port => {'999.62.0.0.0.138.36' => 0},
+    );
+    $info->clear_cache();
+    $info->cache({
+        (map {("_$_" => 1)} keys %store),
+        _layers      => 72,
+        _description => 'AOS-10 (MODEL: 635), Version 10.7.2.1-10.7.2.1 SSR',
+        _id          => '.1.3.6.1.4.1.14823.1.2.125',
+        _instant_conductor_ip => '192.0.2.82',
+        _instant_master_ip    => '0.0.0.0',
+        store => \%store,
+    });
+    return $info;
+}
+
+sub aos10__three_radios__are_the_ports : Tests(7) {
+    my $info = _load_aos10(shift->{info});
+    my ($first, $second, $third)
+        = map {"2.0.0.0.95.253.$_.0"} 0 .. 2;
+
+    is($info->device_type(), 'SNMP::Info::Layer3::ArubaInstant', 'class');
+    is($info->os_ver(), '10.7.2.1', 'version');
+    is($info->serial(), 'SERIAL0635', 'serial of the conductor AP');
+
+    my $ignored    = $info->i_ignore();
+    my $interfaces = $info->interfaces();
+    cmp_deeply([sort grep {!$ignored->{$_}} keys %$interfaces],
+        [sort 2, $first, $second, $third], 'wired port and radios');
+    cmp_deeply($info->i_80211channel(),
+        {$first => 36, $second => 1, $third => 5}, 'channels without suffix');
+    is($info->i_up()->{$first}, 'up',   'radio in service');
+    is($info->i_up()->{$third}, 'down', 'radio out of service');
+}
+
+sub aos10__ssids__are_on_the_radio_that_serves_them : Tests(2) {
+    my $info = _load_aos10(shift->{info});
+    my ($first, $second) = map {"2.0.0.0.95.253.$_.0"} 0 .. 1;
+
+    cmp_deeply($info->i_ssidlist(), {
+        "$first.0"  => 'Guest', "$first.2" => '_owetm_Guest1896496128',
+        "$first.4"  => 'Watch',
+        "$second.1" => 'Guest', "$second.3" => '_owetm_Guest1896496128',
+    }, 'SSIDs');
+    is($info->i_ssidmac()->{"$first.4"}, '02:00:00:00:ff:dd', 'BSSID');
+}
+
+sub aos10__client__is_on_its_radio : Tests(4) {
+    my $info   = _load_aos10(shift->{info});
+    my $client = '62.0.0.0.138.36';
+
+    cmp_deeply($info->cd11_ssid(),   {$client => 'Watch'}, 'SSID');
+    cmp_deeply($info->cd11_txrate(), {$client => [72]},    'rate');
+
+    my $fw_mac  = $info->fw_mac();
+    my $fw_port = $info->fw_port();
+    my $index   = $info->bp_index();
+    is($fw_mac->{"instant.$client"}, '3e:00:00:00:8a:24', 'MAC');
+    cmp_deeply(
+        [grep {defined} map {$index->{$fw_port->{$_}}} keys %$fw_mac],
+        ['2.0.0.0.95.253.0.0'], 'one port, its radio');
 }
 
 # Shapes from the 8.13.3.1 cluster walk in issue #536: the conductor is named
@@ -571,6 +674,82 @@ sub serial : Tests(4) {
 
     $info->{store}{instant_ap_serial}{'2.0.0.10.20.31'} = 'SERIAL0001';
     is($info->serial(), undef, 'no conductor among several APs');
+}
+
+# Interface names, indexes and which of them share a MAC address as in walks
+# of Instant 8.10 and 8.13 and of AOS-10; addresses changed.
+sub _load_interface_macs {
+    my ( $info, $rows ) = @_;
+    $info->{store}{i_description} = { map { $_ => $rows->{$_}[0] } keys %$rows };
+    $info->{store}{i_mac} = {
+        map {
+            $_ => pack( 'C6', map { hex $_ } split /:/, $rows->{$_}[1] )
+        } keys %$rows
+    };
+    return $info;
+}
+
+sub mac : Tests(8) {
+    my $info   = shift->{info};
+    my $ap     = '02:00:00:0a:14:1e';
+    my $other  = '02:00:00:0a:14:1f';
+    my $bssid  = '02:00:00:00:01:f0';
+    my $zeroes = '00:00:00:00:00:00';
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0',            $ap ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            90  => [ 'gre0',            $zeroes ],
+            499 => [ 'VC',              $ap ],
+            500 => [ 'BR0',             $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__instant_8_conductor__returns_BR0' );
+
+    _load_interface_macs( $info,
+        {   2   => [ 'eth1',            $ap ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            90  => [ 'gre0',            $zeroes ],
+            500 => [ 'BR0',             $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__aos10_without_eth0__returns_BR0' );
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0', $other ],
+            500 => [ 'gre5', $bssid ],
+            600 => [ 'BR0',  $ap ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__BR0_at_another_index__found_by_name' );
+
+    _load_interface_macs( $info,
+        {   1   => [ 'eth0',  $ap ],
+            2   => [ 'eth1',  $other ],
+            500 => [ 'other', $bssid ],
+        }
+    );
+    is( $info->mac(), $ap, 'mac__no_BR0__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        { 1 => [ 'eth0', $ap ], 500 => [ 'BR0', $zeroes ] } );
+    is( $info->mac(), $ap, 'mac__BR0_all_zero__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        { 1 => [ 'eth0', $ap ], 500 => [ 'BR0', $ap ] } );
+    delete $info->{store}{i_mac}{500};
+    is( $info->mac(), $ap, 'mac__BR0_without_address__falls_back_to_eth0' );
+
+    _load_interface_macs( $info,
+        {   2   => [ 'eth1',            $other ],
+            50  => [ 'radio0_ssid_id0', $bssid ],
+            499 => [ 'VC',              $ap ],
+        }
+    );
+    is( $info->mac(), undef, 'mac__neither_BR0_nor_eth0__returns_undef' );
+
+    _load_interface_macs( $info, {} );
+    is( $info->mac(), undef, 'mac__no_interfaces__returns_undef' );
 }
 
 sub e_index : Tests(5) {

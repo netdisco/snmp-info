@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -112,6 +112,9 @@ sub layers {
     my $pfront = shift;
 
     my $layers = $pfront->SUPER::layers();
+    # No answer for sysServices stays undef, not a guess from the bridge ports
+    return $layers unless defined $layers;
+
     # Some models or software versions don't report L2 properly
     # so add L2 capability to the output if the device has bridge ports.
     my $bports = $pfront->b_ports();
@@ -229,6 +232,7 @@ Ignores loopback
 
 L2 capability isn't always reported correctly by the device itself; what the
 device reports is augmented with L2 capability if the device has bridge ports.
+Returns undef when the device does not answer for C<sysServices>.
 
 =back
 

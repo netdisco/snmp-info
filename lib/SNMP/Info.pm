@@ -29,7 +29,7 @@ our
      $BACKOFF_FLOOR, $MAX_FAILED_BULKWALKS, $SLOW_DEVICE_TABLES,
      $ROOT_IP_PROBES);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 =head1 NAME
 
@@ -37,7 +37,7 @@ SNMP::Info - OO Interface to Network devices and MIBs through SNMP
 
 =head1 VERSION
 
-SNMP::Info - Version 3.986000
+SNMP::Info - Version 3.986001
 
 =head1 AUTHOR
 
@@ -746,6 +746,12 @@ Subclass for MICROSENS managed switches, including G6 and G6+.
 
 See documentation in L<SNMP::Info::Layer2::Microsens> for details.
 
+=item SNMP::Info::Layer2::MikrotikSwOS
+
+Subclass for supported MikroTik CSS106, CSS326 and CSS610 switches running SwOS.
+
+See documentation in L<SNMP::Info::Layer2::MikrotikSwOS> for details.
+
 =item SNMP::Info::Layer2::N2270
 
 Subclass for Nortel 2270 wireless switches.
@@ -866,7 +872,7 @@ See documentation in L<SNMP::Info::Layer3::Aruba> for details.
 
 =item SNMP::Info::Layer3::ArubaInstant
 
-SNMP Interface to Aruba Instant 8.x access points.
+SNMP Interface to Aruba Instant 8.x and AOS-10 access points.
 See L<SNMP::Info::Layer3::ArubaInstant> for details.
 
 =item SNMP::Info::Layer3::ArubaCX
@@ -874,6 +880,12 @@ See L<SNMP::Info::Layer3::ArubaInstant> for details.
 SNMP Interface to L3 Devices running ArubaOS-CX
 
 See documentation in L<SNMP::Info::Layer3::ArubaCX> for details.
+
+=item SNMP::Info::Layer3::AvayaGateway
+
+Subclass for Avaya media gateways such as the G450.
+
+See documentation in L<SNMP::Info::Layer3::AvayaGateway> for details.
 
 =item SNMP::Info::Layer3::BayRS
 
@@ -1090,6 +1102,12 @@ See documentation in L<SNMP::Info::Layer3::Juniper> for details.
 Subclass for LANCOM devices running LCOS.
 
 See documentation in L<SNMP::Info::Layer3::Lancom> for details.
+
+=item SNMP::Info::Layer3::LancomSX
+
+Subclass for LANCOM switches running LCOS SX.
+
+See documentation in L<SNMP::Info::Layer3::LancomSX> for details.
 
 =item SNMP::Info::Layer3::Lantronix
 
@@ -2869,6 +2887,11 @@ sub device_type {
         print "SNMP::Info::device_type() layers:$layers id:$id sysDescr:\"$desc\"\n";
     }
 
+    # These SwOS switches report the generic MikroTik OID without sysServices.
+    return 'SNMP::Info::Layer2::MikrotikSwOS'
+        if $soid =~ /\A\.?1\.3\.6\.1\.4\.1\.14988\.2\z/
+        && $desc =~ /\A(?:CSS106-1G-4P-1S|CSS326-24G-2S\+|CSS610-8P-2S\+)\s+SwOS\s+v?\d[^\s]*\s*\z/i;
+
     # Ruckus access points use a generic sysDescr and may not implement
     # sysServices, so identify their registered product OIDs directly.
     return 'SNMP::Info::Layer2::RuckusAP'
@@ -2885,6 +2908,11 @@ sub device_type {
     return 'SNMP::Info::Layer2::FortiAP'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.12356\.120(?:\.|$)/;
 
+    # LANCOM switches register under 2356.14.8 (LCOS SX 4) and 2356.16.8
+    # (LCOS SX 5). The enterprise map sends LANCOM routers to Layer3::Lancom.
+    return 'SNMP::Info::Layer3::LancomSX'
+        if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.2356\.1[46]\.8\./;
+
     # Tachyon TNA radios register under 57344.1 and may not implement
     # sysServices; the TNS switches under 57344.2 keep the generic classes.
     return 'SNMP::Info::Layer3::Tachyon'
@@ -2894,6 +2922,11 @@ sub device_type {
     # sysServices without layer 2; routers under 5651.1.101 keep Layer3.
     return 'SNMP::Info::Layer3::Maipu'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.5651\.1\.102(?:\.|$)/;
+
+    # Avaya media gateways. Other products under 6889 keep the generic classes.
+    return 'SNMP::Info::Layer3::AvayaGateway'
+        if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.6889\.1\.45\./
+        && $desc =~ /^Avaya Inc\.,\s+\S+\s+Media Gateway\b/;
 
     # SONiC reports a fixed sysServices of 72 and, by distribution, Net-SNMP's,
     # Dell's or Broadcom's sysObjectID, so only sysDescr identifies it. Some
@@ -3387,10 +3420,10 @@ sub device_type {
         && $desc =~ /^\S+\s+\(\d+(?:\.\d+){3}/;
 
     # Instant APs use AI-AP-MIB, not the mobility controller WLAN tables.
-    # Restrict this initial support to the 8.x evidence in issue #536.
+    # AOS-10 APs serve the same tables. Instant 6.x stays on Layer3::Aruba.
     $objtype = 'SNMP::Info::Layer3::ArubaInstant'
         if $soid =~ /^\.?1\.3\.6\.1\.4\.1\.14823\.1\.2\.\d+$/
-        && $desc =~ /(?:ArubaOS|AOS-8).*Version\s+8\./;
+        && $desc =~ /(?:ArubaOS|AOS-(?:8|10)).*Version\s+(?:8|10)\./;
 
     return $objtype;
 }

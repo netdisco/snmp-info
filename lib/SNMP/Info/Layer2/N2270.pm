@@ -36,13 +36,15 @@ use SNMP::Info::Layer2;
 use SNMP::Info::SONMP;
 use SNMP::Info::Airespace;
 
+# Airespace first: its ports, clients and entities replace the Layer2 ones,
+# which know only the wired side.
 @SNMP::Info::Layer2::N2270::ISA
-    = qw/SNMP::Info::Layer2 SNMP::Info::SONMP SNMP::Info::Airespace Exporter/;
+    = qw/SNMP::Info::Airespace SNMP::Info::SONMP SNMP::Info::Layer2 Exporter/;
 @SNMP::Info::Layer2::N2270::EXPORT_OK = qw//;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $AUTOLOAD, $INIT, $DEBUG);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,
@@ -133,11 +135,11 @@ Nortel 2270 Series Wireless Switch through SNMP.
 
 =over
 
-=item SNMP::Info::Layer2
+=item SNMP::Info::Airespace
 
 =item SNMP::Info::SONMP
 
-=item SNMP::Info::Airespace
+=item SNMP::Info::Layer2
 
 =back
 

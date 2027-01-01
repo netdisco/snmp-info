@@ -1257,7 +1257,16 @@ sub agg_ports : Tests(2) {
     can_ok( $test->{info}, 'agg_ports' );
     $test->_prime_exos_mlag();
     cmp_deeply( $test->{info}->agg_ports(),
-        { 1002 => 1001 }, q(Loadshare member maps to master, master left out) );
+        { 1001 => 1001, 1002 => 1001 },
+        q(Every loadshare port maps to the master, the master included) );
+}
+
+sub agg_ports__one_port_group__maps_to_itself : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_lag( ex_loadshare => { '1005.1005' => 'active' } );
+    cmp_deeply( $test->{info}->agg_ports(),
+        { 1005 => 1005 }, q(The only port of a group is its own member) );
 }
 
 sub agg_ports__no_loadshare_rows__returns_empty : Tests(1) {
@@ -1330,7 +1339,7 @@ sub private_ex_text_address : Tests(5) {
         q(ex_text_address__long_text__finishes) );
 }
 
-sub lag_groups__mlag_port_alone__gets_own_record : Tests(7) {
+sub lag_groups__mlag_port_alone__gets_own_record : Tests(9) {
     my $test = shift;
 
     $test->_prime_exos_mlag();
@@ -1346,10 +1355,24 @@ sub lag_groups__mlag_port_alone__gets_own_record : Tests(7) {
             [$port], qq(Port $port is the member of its own record) );
         is( $groups->{$port}{mc}{group}, 20, q(... which keeps mc) );
     }
+    is( $groups->{1005}{sources}{members},
+        'agg_ports', q(A load sharing group's member comes from agg_ports) );
+    is( $groups->{1010}{sources}{members},
+        'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex',
+        q(A port with no load sharing row comes from the MLAG table) );
     is( $groups->{1010}{lacp}, 0, q(No IEEE identity: lacp 0) );
     is( $groups->{1001}{mc}{group}, 10, q(Other records unchanged) );
     ok( !exists $groups->{1002},
         q(A load sharing member does not get a record) );
+}
+
+sub lag_groups__one_port_group_no_mlag__gets_record : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_lag( ex_loadshare => { '1005.1005' => 'active' } );
+    my $groups = $test->{info}->lag_groups();
+    cmp_deeply( [ keys %{ $groups->{1005}{members} } ],
+        [1005], q(A one-port group is an aggregate without MLAG) );
 }
 
 sub lag_groups__lone_master_without_attached_row__members_has_source
@@ -1364,8 +1387,7 @@ sub lag_groups__lone_master_without_attached_row__members_has_source
     cmp_deeply( [ keys %{ $record->{members} } ],
         [1005], q(Lone master is its own member) );
     is( $record->{sources}{members},
-        'EXTREME-PORT-MIB::extremePortLoadshare2Status',
-        q(... and the member names the loadshare table) );
+        'agg_ports', q(... and agg_ports names the member) );
 }
 
 sub lag_groups_complete__vendor_walk_incomplete__returns_0 : Tests(2) {
@@ -1409,6 +1431,245 @@ sub mlag_domains__string_index__decodes_peer_name : Tests(1) {
         ex_mlag_peer_ip => { '5.112.101.101.114.49' => pack( 'C4', 10, 0, 0, 2 ) } );
     cmp_deeply( [ keys %{ $test->{info}->mlag_domains() } ],
         ['peer1'], q(Length-prefixed string index decodes to the name) );
+}
+
+# An EXOS access switch: extremeFdbMacExosFdbTable is keyed by MAC and VLAN
+# ifIndex, BRIDGE-MIB has one row per MAC, Q-BRIDGE has none. The gateway MAC
+# is in three VLANs, on port 1002 in one of them; BRIDGE-MIB lists one port.
+sub _exos_fdb_store {
+    my $host    = '2.0.0.0.0.17';
+    my $gateway = '2.0.0.0.0.1';
+
+    return (
+        ex_exos_fw_port => {
+            "$host.1000008"    => 1003,
+            "$gateway.1000007" => 1001,
+            "$gateway.1000008" => 1001,
+            "$gateway.1000009" => 1002,
+        },
+        ex_exos_fw_status => {
+            "$host.1000008"    => 'learned',
+            "$gateway.1000007" => 'learned',
+            "$gateway.1000008" => 'learned',
+            "$gateway.1000009" => 'mgmt',
+        },
+        ex_vlan_id =>
+            { 1000004 => 1, 1000007 => 11, 1000008 => 21, 1000009 => 91 },
+        bp_index  => { 1 => 1001, 2 => 1002, 3 => 1003 },
+        fw_mac    => {
+            $host    => pack( 'C6', 2, 0, 0, 0, 0, 17 ),
+            $gateway => pack( 'C6', 2, 0, 0, 0, 0, 1 ),
+        },
+        fw_port      => { $host => 3,         $gateway => 1 },
+        fw_status    => { $host => 'learned', $gateway => 'learned' },
+        qb_fw_port   => {},
+        qb_fw_status => {},
+        qb_fdb_index => {},
+        ex_fw_mac    => {},
+        ex_fw_port   => {},
+        ex_fw_status => {},
+    );
+}
+
+# BRIDGE-MIB answers, as before the vendor table was read.
+sub _fdb_from_bridge_mib_ok {
+    my ( $test, $name ) = @_;
+
+    my $info = $test->{info};
+    cmp_deeply(
+        [ map { $info->$_() } qw/fw_mac fw_port fw_status qb_fw_vlan/ ],
+        [   {   '2.0.0.0.0.17' => '02:00:00:00:00:11',
+                '2.0.0.0.0.1'  => '02:00:00:00:00:01',
+            },
+            { '2.0.0.0.0.17' => 3,         '2.0.0.0.0.1' => 1 },
+            { '2.0.0.0.0.17' => 'learned', '2.0.0.0.0.1' => 'learned' },
+            {},
+        ],
+        $name
+    );
+    return;
+}
+
+sub fw_mac : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'fw_mac' );
+
+    $test->_prime_stp( _exos_fdb_store() );
+    cmp_deeply(
+        $test->{info}->fw_mac(),
+        {   '2.0.0.0.0.17.1000008' => '02:00:00:00:00:11',
+            '2.0.0.0.0.1.1000007'  => '02:00:00:00:00:01',
+            '2.0.0.0.0.1.1000008'  => '02:00:00:00:00:01',
+            '2.0.0.0.0.1.1000009'  => '02:00:00:00:00:01',
+        },
+        q(EXOS lists a MAC once per VLAN)
+    );
+
+    $test->{info}->clear_cache();
+    is( $test->{info}->fw_mac(), undef, q(No data returns undef) );
+}
+
+sub fw_port : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'fw_port' );
+
+    $test->_prime_stp( _exos_fdb_store() );
+    cmp_deeply(
+        $test->{info}->fw_port(),
+        {   '2.0.0.0.0.17.1000008' => 3,
+            '2.0.0.0.0.1.1000007'  => 1,
+            '2.0.0.0.0.1.1000008'  => 1,
+            '2.0.0.0.0.1.1000009'  => 2,
+        },
+        q(EXOS port ifIndexes are returned as bridge ports, per VLAN)
+    );
+
+    $test->{info}->clear_cache();
+    is( $test->{info}->fw_port(), undef, q(No data returns undef) );
+}
+
+sub fw_status : Tests(3) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'fw_status' );
+
+    $test->_prime_stp( _exos_fdb_store() );
+    cmp_deeply(
+        $test->{info}->fw_status(),
+        {   '2.0.0.0.0.17.1000008' => 'learned',
+            '2.0.0.0.0.1.1000007'  => 'learned',
+            '2.0.0.0.0.1.1000008'  => 'learned',
+            '2.0.0.0.0.1.1000009'  => 'mgmt',
+        },
+        q(EXOS status is keyed like fw_mac)
+    );
+
+    $test->{info}->clear_cache();
+    is( $test->{info}->fw_status(), undef, q(No data returns undef) );
+}
+
+sub qb_fw_vlan : Tests(4) {
+    my $test = shift;
+
+    can_ok( $test->{info}, 'qb_fw_vlan' );
+
+    my %store = _exos_fdb_store();
+    $test->_prime_stp(%store);
+    cmp_deeply(
+        $test->{info}->qb_fw_vlan(),
+        {   '2.0.0.0.0.17.1000008' => 21,
+            '2.0.0.0.0.1.1000007'  => 11,
+            '2.0.0.0.0.1.1000008'  => 21,
+            '2.0.0.0.0.1.1000009'  => 91,
+        },
+        q(EXOS VLAN ifIndexes are returned as VLAN IDs)
+    );
+
+    delete $store{ex_vlan_id}{1000009};
+    $test->_prime_stp(%store);
+    cmp_deeply(
+        [   $test->{info}->qb_fw_vlan()->{'2.0.0.0.0.1.1000009'},
+            $test->{info}->fw_port()->{'2.0.0.0.0.1.1000009'}
+        ],
+        [ undef, 2 ],
+        q(An entry whose VLAN has no ID keeps its port and gets no VLAN)
+    );
+
+    $test->{info}->clear_cache();
+    cmp_deeply( $test->{info}->qb_fw_vlan(), {},
+        q(No data returns empty hash) );
+}
+
+sub fw_methods__qbridge_serves_rows__qbridge_used : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_stp(
+        _exos_fdb_store(),
+        qb_fw_port   => { '21.2.0.0.0.0.17' => 3 },
+        qb_fw_status => { '21.2.0.0.0.0.17' => 'learned' },
+    );
+    my $info = $test->{info};
+    cmp_deeply(
+        [ map { $info->$_() } qw/fw_mac fw_port fw_status qb_fw_vlan/ ],
+        [   { '21.2.0.0.0.0.17' => '02:00:00:00:00:11' },
+            { '21.2.0.0.0.0.17' => 3 },
+            { '21.2.0.0.0.0.17' => 'learned' },
+            { '21.2.0.0.0.0.17' => 21 },
+        ],
+        q(Q-BRIDGE rows are preferred to the vendor table)
+    );
+}
+
+sub fw_methods__no_exos_table__bridge_mib_used : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_stp( _exos_fdb_store(), ex_exos_fw_port => {} );
+    $test->_fdb_from_bridge_mib_ok(
+        q(Without the vendor table BRIDGE-MIB is used));
+}
+
+sub fw_methods__exos_ports_unmapped__bridge_mib_used : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_stp( _exos_fdb_store(),
+        ex_exos_fw_port => { '2.0.0.0.0.17.1000008' => 3 } );
+    $test->_fdb_from_bridge_mib_ok(
+        q(A vendor table with no known port ifIndex is not used));
+}
+
+sub fw_methods__exos_port_0__entry_dropped : Tests(4) {
+    my $test = shift;
+
+    my %store = _exos_fdb_store();
+    $store{ex_exos_fw_port}{'2.0.0.0.0.17.1000008'} = 0;
+    $test->_prime_stp(%store);
+    foreach my $method (qw/fw_mac fw_port fw_status qb_fw_vlan/) {
+        cmp_deeply(
+            [ sort keys %{ $test->{info}->$method() } ],
+            [   '2.0.0.0.0.1.1000007', '2.0.0.0.0.1.1000008',
+                '2.0.0.0.0.1.1000009'
+            ],
+            qq($method drops an entry with no learned port)
+        );
+    }
+}
+
+sub fw_methods__no_bridge_port_map__ifindex_kept : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_stp(
+        _exos_fdb_store(),
+        bp_index => {},
+        i_index  => { 1001 => 1001, 1002 => 1002, 1003 => 1003 },
+    );
+    is( $test->{info}->fw_port()->{'2.0.0.0.0.17.1000008'},
+        1003, q(Ports match the ifIndex map bp_index falls back to) );
+}
+
+# ExtremeWare's older table, used when nothing else has rows.
+sub fw_methods__only_older_vendor_table__still_used : Tests(1) {
+    my $test = shift;
+
+    $test->_prime_stp(
+        _exos_fdb_store(),
+        ex_exos_fw_port => {},
+        fw_mac          => {},
+        fw_port         => {},
+        fw_status       => {},
+        ex_fw_mac       => { '17.1' => pack( 'C6', 2, 0, 0, 0, 0, 17 ) },
+        ex_fw_port      => { '17.1' => 1003 },
+        ex_fw_status    => { '17.1' => 'learned' },
+    );
+    my $info = $test->{info};
+    cmp_deeply(
+        [ map { $info->$_() } qw/fw_mac fw_port fw_status qb_fw_vlan/ ],
+        [   { '17.1' => '02:00:00:00:00:11' }, { '17.1' => 1003 },
+            { '17.1' => 'learned' },           {},
+        ],
+        q(extremeFdbMacFdbTable remains the last fallback)
+    );
 }
 
 1;

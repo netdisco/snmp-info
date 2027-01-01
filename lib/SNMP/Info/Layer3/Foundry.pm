@@ -46,7 +46,7 @@ use SNMP::Info::FDP;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -1293,7 +1293,6 @@ sub agg_ports {
       next unless $m and exists $ports->{$m} and defined $ports->{$m};
 
       foreach my $s (unpack('n*', $trunks->{$m})) {
-          next if $s == $m;
           next unless $s and exists $ports->{$s} and defined $ports->{$s};
 
           $ret->{ $ports->{$s} } = $ports->{$m};
@@ -1554,8 +1553,8 @@ index (iid).
 
 Returns a HASH reference mapping from slave to master port for each member of
 a port bundle on the device. Keys are ifIndex of the slave ports, Values are
-ifIndex of the corresponding master ports.  The master port is not listed
-as a member of its own bundle.
+ifIndex of the corresponding master ports.  The master is the trunk's primary
+port, which C<snMSTrunkPortList> lists as a member, so it maps to itself.
 
 =back
 

@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 # This will be filled in with the device's index into the EntPhysicalEntry
 # table by the serial() function.
@@ -86,6 +86,9 @@ sub layers {
     my $adtran = shift;
 
     my $layers = $adtran->SUPER::layers();
+    # No answer for sysServices stays undef, not a guess from the MACs
+    return $layers unless defined $layers;
+
     # Some netvantas don't report L2 properly
     my $macs   = $adtran->fw_mac();
 
@@ -249,7 +252,9 @@ Returns 'aos'
 
 =item $adtran->layers()
 
-Ensures that layer two is reported, at least.
+Ensures that layer two is reported, at least, when the device has forwarding
+table entries. Returns undef when the device does not answer for
+C<sysServices>.
 
 =item $adtran->os_ver()
 

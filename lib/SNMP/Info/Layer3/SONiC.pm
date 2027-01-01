@@ -38,7 +38,7 @@ use SNMP::Info::Layer3::NetSNMP;
 
 our ( $VERSION, %GLOBALS, %MIBS, %FUNCS, %MUNGE );
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = ( %SNMP::Info::Layer3::NetSNMP::MIBS, );
 
@@ -51,7 +51,13 @@ $VERSION = '3.986000';
     'sonic_loc_id_os'   => '.1.0.8802.1.1.2.1.3.2',
 );
 
-%FUNCS = ( %SNMP::Info::Layer3::NetSNMP::FUNCS, );
+%FUNCS = (
+    %SNMP::Info::Layer3::NetSNMP::FUNCS,
+
+    # BROADCOM-SONIC-VLAN-MIB, which netdisco-mibs does not have. Indexed by
+    # VLAN and ifIndex: 1 is tagged, 2 is untagged.
+    'sonic_vlan_tagged' => '.1.3.6.1.4.1.4413.1.2.2.1.1.1.1.1.4',
+);
 
 %MUNGE = ( %SNMP::Info::Layer3::NetSNMP::MUNGE, );
 
@@ -214,25 +220,61 @@ sub _lldp_time_mark {
 }
 
 # Enterprise SONiC 4.4 serves dot1qPvid as 0 on most ports, including ports
-# learning addresses in a VLAN, so 0 is read as unknown.
+# learning addresses in a VLAN, so 0 is read as unknown and the port's
+# untagged VLAN is used instead.
 sub i_vlan {
     my $sonic   = shift;
     my $partial = shift;
 
-    my $i_vlan = $sonic->SUPER::i_vlan($partial) || {};
-    return {
-        map  { $_ => $i_vlan->{$_} }
-        grep { $i_vlan->{$_} } keys %$i_vlan
-    };
+    my $pvids    = $sonic->SUPER::i_vlan($partial)              || {};
+    my $untagged = $sonic->i_vlan_membership_untagged($partial) || {};
+
+    my %i_vlan;
+    foreach my $port ( keys %$untagged ) {
+        my @vlans = @{ $untagged->{$port} };
+        $i_vlan{$port} = $vlans[0] if @vlans == 1;
+    }
+    foreach my $port ( keys %$pvids ) {
+        $i_vlan{$port} = $pvids->{$port} if $pvids->{$port};
+    }
+    return \%i_vlan;
 }
 
 sub i_untagged { goto &i_vlan }
 
-# Enterprise SONiC 4.4 serves the VLAN port lists as text ("ff ff f8 80
-# 00"), and they put ports untagged in several VLANs at once, so they are
-# not read. Community builds serve no VLAN tables.
-sub i_vlan_membership          { return {} }
-sub i_vlan_membership_untagged { return {} }
+# Enterprise SONiC 4.4 serves the Q-BRIDGE port lists as text ("ff ff f8 80
+# 00"), and they put ports untagged in several VLANs at once, so Broadcom's
+# table is read instead. Community builds serve neither.
+sub i_vlan_membership {
+    my $sonic   = shift;
+    my $partial = shift;
+
+    return $sonic->_sonic_vlans_by_port( $partial, sub {1} );
+}
+
+sub i_vlan_membership_untagged {
+    my $sonic   = shift;
+    my $partial = shift;
+
+    return $sonic->_sonic_vlans_by_port( $partial, sub { shift eq '2' } );
+}
+
+# ifIndex => [VLANs] for the rows whose tagging value $wanted accepts
+sub _sonic_vlans_by_port {
+    my ( $sonic, $partial, $wanted ) = @_;
+
+    my $tagging = $sonic->sonic_vlan_tagged() || {};
+
+    my %vlans;
+    foreach my $row ( keys %$tagging ) {
+        my ( $vlan, $port ) = $row =~ /^(\d+)\.(\d+)$/ or next;
+        next if defined $partial and $port ne $partial;
+        next unless $wanted->( $tagging->{$row} // '' );
+        push @{ $vlans{$port} }, $vlan;
+    }
+    @$_ = sort { $a <=> $b } @$_ foreach values %vlans;
+    return \%vlans;
+}
 
 1;
 __END__
@@ -396,9 +438,10 @@ from its index. C<ipNetToMediaTable> serves only its C<PhysAddress> column.
 =item $sonic->i_vlan()
 
 Returns reference to hash of the port VLAN ID, keyed by ifIndex, as the
-inherited method does, leaving out ports whose C<dot1qPvid> is 0.
-Enterprise SONiC 4.4 serves 0 on most ports, including ports learning
-addresses in a VLAN.
+inherited method does. Enterprise SONiC 4.4 serves a C<dot1qPvid> of 0 on
+most ports, including ports learning addresses in a VLAN. Such a port gets
+its VLAN from C<i_vlan_membership_untagged()> when that lists exactly one,
+and is left out otherwise.
 
 =item $sonic->i_untagged()
 
@@ -406,14 +449,33 @@ Same as C<i_vlan()>.
 
 =item $sonic->i_vlan_membership()
 
-Returns reference to an empty hash. Enterprise SONiC 4.4 serves the
-Q-BRIDGE VLAN port lists as text that does not decode to the VLAN
-membership, and the community agent serves none.
+Returns reference to hash of arrays: the VLANs each port carries, tagged and
+untagged, keyed by ifIndex. Read from C<sonic_vlan_tagged()>, since
+Enterprise SONiC 4.4 serves the Q-BRIDGE VLAN port lists as text that does
+not decode to the VLAN membership. Empty on community builds, which serve
+neither.
 
 =item $sonic->i_vlan_membership_untagged()
 
-Returns reference to an empty hash, for the reason given under
-C<i_vlan_membership()>.
+Returns reference to hash of arrays: the VLANs each port carries untagged,
+keyed by ifIndex, from the same table.
+
+=back
+
+=head2 Broadcom VLAN Table
+
+F<BROADCOM-SONIC-VLAN-MIB>, served by Enterprise SONiC and read by numeric
+OID.
+
+=over
+
+=item $sonic->sonic_vlan_tagged()
+
+Returns reference to hash, keyed by VLAN and ifIndex (C<904.10001>). The
+value is 1 where the port carries the VLAN tagged and 2 where it carries it
+untagged.
+
+(C<.1.3.6.1.4.1.4413.1.2.2.1.1.1.1.1.4>)
 
 =back
 

@@ -44,7 +44,7 @@ use SNMP::Info::Aggregate;
 
 our ($VERSION, %MIBS, %FUNCS, %GLOBALS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
   %SNMP::Info::Aggregate::MIBS,
@@ -546,9 +546,11 @@ The record rules:
 Members come from C<agg_ports()> when the class defines it; each value
 becomes a record key, so it should equal the key C<_lag_aggregator_map()>
 gives the aggregate's own row, or the row and its members land on two
-records. An aggregate C<agg_ports()> names no member of takes
-as members the ports whose C<dot3adAggPortAttachedAggID> names it, through
-C<_lag_aggregator_map()>.
+records. When the master is itself a member port, as on Extreme EXOS,
+Foundry and Passport devices, C<agg_ports()> maps it to itself; a master
+that is only a logical interface is not a key. An aggregate C<agg_ports()>
+names no member of takes as members the ports whose
+C<dot3adAggPortAttachedAggID> names it, through C<_lag_aggregator_map()>.
 
 =item Identity
 
@@ -600,6 +602,11 @@ logical unit (L<SNMP::Info::Layer3::Juniper>).
 Extreme devices key an aggregate by its load sharing master port, and
 an MLAG port with no load sharing row by the port
 (L<SNMP::Info::Layer3::Extreme>).
+
+=item *
+
+Foundry devices key a trunk by its primary port
+(L<SNMP::Info::Layer3::Foundry>).
 
 =back
 

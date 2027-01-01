@@ -36,7 +36,7 @@ use SNMP::Info::Layer3::Aruba;
 
 our @ISA = qw/SNMP::Info::Layer3::Aruba/;
 our ($VERSION, %MIBS, %GLOBALS, %FUNCS, %MUNGE);
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (%SNMP::Info::Layer3::Aruba::MIBS,
     'AI-AP-MIB' => 'aiWlanESSID');
@@ -446,6 +446,26 @@ sub serial {
     return $instant->SUPER::serial();
 }
 
+# BR0 is the bridge that holds the AP's own address; no dot1dBaseBridgeAddress
+# is served. AOS-10 may not list eth0, and eth1 can have another MAC.
+sub mac {
+    my $instant = shift;
+
+    my $names = $instant->orig_i_description() || {};
+    my $macs  = $instant->orig_i_mac()         || {};
+    foreach my $wanted ( 'BR0', 'eth0' ) {
+        foreach my $iid (
+            grep { ( $names->{$_} // '' ) eq $wanted }
+            keys %$names
+            )
+        {
+            my $mac = $macs->{$iid};
+            return $mac if defined $mac and $mac !~ /^[0:]+$/;
+        }
+    }
+    return;
+}
+
 # APs are entities under the virtual controller, indexed as Layer3::Aruba
 # indexes controller APs: the last three octets of the AP MAC.
 sub e_index {
@@ -557,9 +577,9 @@ SNMP::Info::Layer3::ArubaInstant - SNMP Interface to Aruba Instant access points
 
 =head1 DESCRIPTION
 
-Support for Aruba Instant 8.x wireless networks using C<AI-AP-MIB>.
-Inherits physical interface and system information from
-L<SNMP::Info::Layer3::Aruba>. ArubaOS 10 is not validated by this class.
+Support for Aruba Instant 8.x wireless networks and AOS-10 access points using
+C<AI-AP-MIB>. Inherits physical interface and system information from
+L<SNMP::Info::Layer3::Aruba>.
 
 =head2 Required MIBs
 
@@ -648,6 +668,14 @@ C<aiConductorIPAddress>; it is read only as a fallback.
 
 Returns the serial number of the conductor AP: the AP whose address is
 C<instant_conductor_ip>, else C<instant_master_ip>, else the only AP listed.
+
+=item mac
+
+Returns the MAC address of the AP that answers: that of its bridge interface,
+C<BR0>, else of C<eth0>. Both are found by C<ifDescr>. Undefined when neither
+has a usable address.
+
+(C<ifPhysAddress>)
 
 =back
 

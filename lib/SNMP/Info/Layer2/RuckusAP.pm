@@ -36,7 +36,7 @@ use Exporter;
 use SNMP::Info::Layer2;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 @SNMP::Info::Layer2::RuckusAP::ISA = qw(SNMP::Info::Layer2 Exporter);
 @SNMP::Info::Layer2::RuckusAP::EXPORT_OK = qw//;
 

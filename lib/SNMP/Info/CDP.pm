@@ -43,7 +43,7 @@ use SNMP::Info;
 our
     ($VERSION, $DEBUG, %FUNCS, %GLOBALS, %MIBS, %MUNGE, $INIT, %CDP_CAPABILITIES);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 # Five data structures required by SNMP::Info
 %MIBS = ( 'CISCO-CDP-MIB' => 'cdpGlobalRun' );
@@ -80,7 +80,6 @@ $VERSION = '3.986000';
     'cdp_platform'     => \&SNMP::Info::munge_null,
     'cdp_domain'       => \&SNMP::Info::munge_null,
     'cdp_ver'          => \&SNMP::Info::munge_null,
-    'cdp_ip'           => \&SNMP::Info::munge_ip,
     'cdp_power'        => \&munge_power,
 );
 
@@ -209,7 +208,13 @@ sub cdp_id {
     foreach my $key ( sort keys %$ch ) {
         my $id = $ch->{$key};
         next unless $id;
-        $id = SNMP::Info::munge_mac($id) || SNMP::Info::munge_null($id);
+
+        # Some HP devices send their MAC as six raw bytes (#54). A
+        # six-character name is the same length, so keep one that reads as
+        # a hostname.
+        unless ( $id =~ /\A[A-Za-z0-9][A-Za-z0-9._-]{5}\z/ ) {
+            $id = SNMP::Info::munge_mac($id) || SNMP::Info::munge_null($id);
+        }
         $cdp_id{$key} = $id;
     }
     return \%cdp_id;
@@ -418,7 +423,8 @@ Returns the port duplex status from remote devices.
 
 =item $cdp->cdp_id()
 
-Returns remote device id string
+Returns remote device id string.  An id sent as six raw bytes is returned as a
+colon separated MAC address, unless it reads as a six-character hostname.
 
 (C<cdpCacheDeviceId>)
 

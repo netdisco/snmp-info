@@ -39,7 +39,7 @@ use SNMP::Info::Layer2;
 
 our ($VERSION, %FUNCS, %GLOBALS, %MIBS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer2::MIBS,
@@ -83,8 +83,7 @@ $VERSION = '3.986000';
     'ah_c_ip'          => 'ahClientIP',
 );
 
-%MUNGE
-    = ( %SNMP::Info::Layer2::MUNGE, 'at_paddr' => \&SNMP::Info::munge_mac, );
+%MUNGE = ( %SNMP::Info::Layer2::MUNGE, );
 
 # hiveos does not have sysServices
 sub layers {

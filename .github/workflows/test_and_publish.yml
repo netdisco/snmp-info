@@ -42,7 +42,7 @@ jobs:
       run: echo 'if [ "$1" == "update" ]; then exec apk update; else exec apk add openssh-client xz; fi' > /usr/local/bin/apt-get && chmod +x /usr/local/bin/apt-get
 
     - name: Check out latest code
-      uses: actions/checkout@v1
+      uses: actions/checkout@v7
     - name: Fix owner of checkout
       run: chown -R netdisco:netdisco /github/workspace/snmp-info/snmp-info
 

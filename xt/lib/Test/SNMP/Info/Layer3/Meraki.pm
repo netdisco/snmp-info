@@ -135,4 +135,135 @@ sub serial1 : Tests(3) {
   is($info->serial1(), undef, q(serial1__no_entity_serial__returns_undef));
 }
 
+# A phone on an MS150 port: cdpCacheTable is served, cdpGlobalRun is not
+sub c_ip__cdp_neighbor__is_listed : Tests(6) {
+  my $test = shift;
+  my $info = $test->{info};
+
+  $info->cache({
+    '_cdp_run' => undef, '_lldp_sys_cap' => undef,
+    '_cdp_addr' => 1, '_cdp_proto' => 1, '_cdp_dev_id' => 1,
+    '_cdp_dev_port' => 1, '_cdp_platform' => 1,
+    'store' => {
+      'cdp_addr'     => {'2.0' => pack('C4', 192, 0, 2, 118)},
+      'cdp_proto'    => {'2.0' => 'ip'},
+      'cdp_dev_id'   => {'2.0' => 'SEP02005E100036'},
+      'cdp_dev_port' => {'2.0' => 'SW PORT'},
+      'cdp_platform' => {'2.0' => 'Cisco IP Phone 7841'},
+    },
+  });
+  cmp_deeply($info->has_topo(), ['cdp'], q(CDP is the protocol in use));
+  cmp_deeply($info->c_ip(), {'2.0' => '192.0.2.118'}, q(Address));
+  cmp_deeply($info->c_if(), {'2.0' => 2}, q(Local port));
+  cmp_deeply($info->c_id(), {'2.0' => 'SEP02005E100036'}, q(Device ID));
+  cmp_deeply($info->c_port(), {'2.0' => 'SW PORT'}, q(Remote port));
+  cmp_deeply($info->c_platform(), {'2.0' => 'Cisco IP Phone 7841'},
+    q(Platform));
+}
+
+sub has_topo__no_cdp_rows__returns_undef : Tests(1) {
+  my $test = shift;
+
+  is($test->{info}->has_topo(), undef, q(No protocol without neighbors));
+}
+
+# IEEE802dot11-MIB rows as an MR36 serves them: from 10 up, 15 for each radio
+# in order, whether or not the SSID slot is in use. The BSSID is text.
+sub _prime_radios {
+  my ($test, @channels) = @_;
+
+  my (%descr, %channel, %ssid, %bssid);
+  $descr{1} = 'wired0';
+  foreach my $radio (0 .. $#channels) {
+    $descr{$radio + 2} = "apr$radio";
+    foreach my $slot (0 .. 14) {
+      my $row = 10 + 15 * $radio + $slot;
+      $channel{$row} = $channels[$radio];
+      $ssid{$row}    = '';
+      $bssid{$row}   = sprintf '02:00:5E:%02X:%02X:0C', $radio, $slot;
+    }
+    $ssid{11 + 15 * $radio} = 'Staff';
+    $ssid{15 + 15 * $radio} = 'Guest';
+  }
+  $test->{info}->clear_cache();
+  $test->{info}->cache({
+    '_i_description' => 1, '_meraki_channel' => 1,
+    '_meraki_ssid'   => 1, '_meraki_bssid'   => 1,
+    'store' => {
+      'i_description'  => \%descr,
+      'meraki_channel' => \%channel,
+      'meraki_ssid'    => \%ssid,
+      'meraki_bssid'   => \%bssid,
+    },
+  });
+  return $test->{info};
+}
+
+sub i_80211channel : Tests(5) {
+  my $test = shift;
+
+  can_ok($test->{info}, 'i_80211channel');
+  my $info = $test->_prime_radios(11, 108);
+  cmp_deeply($info->i_80211channel(), {2 => 11, 3 => 108},
+    q(One channel for each radio port));
+  cmp_deeply($info->i_80211channel(3), {3 => 108}, q(A partial gives one));
+
+  $info = $test->_prime_radios(1, 44, 5);
+  cmp_deeply($info->i_80211channel(), {2 => 1, 3 => 44, 4 => 5},
+    q(Three radios));
+
+  $info = $test->_prime_radios(11, 0);
+  cmp_deeply($info->i_80211channel(), {2 => 11}, q(No channel 0));
+}
+
+sub i_ssidlist : Tests(3) {
+  my $test = shift;
+
+  can_ok($test->{info}, 'i_ssidlist');
+  my $info = $test->_prime_radios(11, 108);
+  cmp_deeply($info->i_ssidlist(),
+    {'2.2' => 'Staff', '2.6' => 'Guest', '3.2' => 'Staff', '3.6' => 'Guest'},
+    q(SSIDs in use, on the radio that serves them));
+  cmp_deeply($info->i_ssidlist(3), {'3.2' => 'Staff', '3.6' => 'Guest'},
+    q(A partial gives one radio));
+}
+
+sub i_ssidmac : Tests(3) {
+  my $test = shift;
+
+  can_ok($test->{info}, 'i_ssidmac');
+  my $info = $test->_prime_radios(11, 108);
+  my $expected = {
+    '2.2' => '02:00:5e:00:01:0c', '2.6' => '02:00:5e:00:05:0c',
+    '3.2' => '02:00:5e:01:01:0c', '3.6' => '02:00:5e:01:05:0c',
+  };
+  cmp_deeply($info->i_ssidmac(), $expected, q(BSSIDs served as text));
+
+  my $bssid = $info->{store}{meraki_bssid};
+  $_ = pack 'H*', join '', split /:/ foreach values %$bssid;
+  cmp_deeply($info->i_ssidmac(), $expected, q(BSSIDs served as octets));
+}
+
+# The rows do not name their radio, so any other layout is left out
+sub i_ssidlist__unknown_layout__returns_nothing : Tests(8) {
+  my $test = shift;
+
+  my %break = (
+    'A row is missing' => sub { delete $_[0]{meraki_channel}{24} },
+    'A block spans two channels' =>
+      sub { $_[0]{meraki_channel}{24} = 108 },
+    'Rows start elsewhere' => sub {
+      my $rows = $_[0]{meraki_channel};
+      $rows->{40} = delete $rows->{10};
+    },
+    'No radio ports' => sub { $_[0]{i_description} = {1 => 'Port 1'} },
+  );
+  foreach my $name (sort keys %break) {
+    my $info = $test->_prime_radios(11, 108);
+    $break{$name}->($info->{store});
+    cmp_deeply($info->i_ssidlist(),     {}, "$name: SSIDs");
+    cmp_deeply($info->i_80211channel(), {}, "$name: channels");
+  }
+}
+
 1;

@@ -43,7 +43,7 @@ use SNMP::Info::Layer3;
 
 our ( $VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE );
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -148,6 +148,25 @@ sub bp_index {
         $bp_index{$iid} = $iid;
     }
     return \%bp_index;
+}
+
+# Fabric Engine 9.4 lists a MAC learned on an MLT at the MLT's rcMltIfIndex,
+# which is in neither BRIDGE-MIB nor ifTable. Translated here, not in
+# bp_index, so that each bridge port there keeps an ifIndex of its own.
+sub fw_port {
+    my $voss = shift;
+
+    my $fw_port = $voss->SUPER::fw_port();
+    return $fw_port unless ref {} eq ref $fw_port and keys %$fw_port;
+
+    my $mlts = $voss->rc_mlt_index() || {};
+    my $keys = $voss->_rc_mlt_keys();
+    my %port_of_mlt = map { $mlts->{$_} => $keys->{$_} } keys %$keys;
+
+    return {
+        map { $_ => $port_of_mlt{ $fw_port->{$_} } // $fw_port->{$_} }
+        grep { defined $fw_port->{$_} } keys %$fw_port
+    };
 }
 
 # Q-BRIDGE first, as Layer3::Extreme read it: some releases serve no
@@ -341,6 +360,15 @@ identifier (iid)
 
 Uses BRIDGE-MIB where it is served. Otherwise each ifIndex is its own bridge
 port.
+
+=item $voss->fw_port()
+
+Returns reference to hash of forwarding table entries port interface
+identifier (iid)
+
+A MAC address learned on an MLT is served at the MLT's C<rcMltIfIndex>, which
+is not an interface. It is returned at the port C<agg_ports()> gives as the
+MLT's master.
 
 =item $voss->i_vlan()
 

@@ -39,7 +39,7 @@ use SNMP::Info::Layer3;
 
 our ($VERSION, $DEBUG, %GLOBALS, %MIBS, %FUNCS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -165,6 +165,9 @@ sub layers {
     my $juniper = shift;
 
     my $layers = $juniper->SUPER::layers();
+    # No answer for sysServices stays undef, not a guess from the MACs
+    return $layers unless defined $layers;
+
     # Some models don't report L2 properly
     my $macs   = $juniper->fw_mac();
 
@@ -1570,7 +1573,8 @@ Returns 'junos'
 =item $juniper->layers()
 
 Checks forwarding table for Layer 2 support since some routers with switches
-do not report layers properly.
+do not report layers properly. Returns undef when the device does not answer
+for C<sysServices>.
 
 =item $juniper->os_ver()
 

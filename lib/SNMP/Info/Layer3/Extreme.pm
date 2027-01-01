@@ -45,7 +45,7 @@ use SNMP::Info::EDP;
 
 our ($VERSION, %GLOBALS, %FUNCS, %MIBS, %MUNGE);
 
-$VERSION = '3.986000';
+$VERSION = '3.986001';
 
 %MIBS = (
     %SNMP::Info::Layer3::MIBS,
@@ -83,6 +83,9 @@ $VERSION = '3.986000';
     'ex_fw_mac'    => 'extremeFdbMacFdbMacAddress',
     'ex_fw_port'   => 'extremeFdbMacFdbPortIfIndex',
     'ex_fw_status' => 'extremeFdbMacFdbStatus',
+    # EXTREME-FDB-MIB:extremeFdbMacExosFdbTable
+    'ex_exos_fw_port'   => 'extremeFdbMacExosFdbPortIfIndex',
+    'ex_exos_fw_status' => 'extremeFdbMacExosFdbStatus',
     # EXTREME-VLAN-MIB:extremeVlanIfTable
     'ex_vlan_descr'     => 'extremeVlanIfDescr',
     'ex_vlan_global_id' => 'extremeVlanIfGlobalIdentifier',
@@ -157,8 +160,8 @@ $VERSION = '3.986000';
 *SNMP::Info::Layer3::Extreme::i_duplex_admin
     = \&SNMP::Info::MAU::mau_i_duplex_admin;
 
-# extremePortLoadshare2Table is indexed master.member; the master lists
-# itself as a member, which agg_ports leaves out
+# extremePortLoadshare2Table is indexed master.member; the master is a port
+# of the group and has a row for itself
 sub agg_ports {
     my $extreme = shift;
 
@@ -166,7 +169,7 @@ sub agg_ports {
     my %member_of;
     foreach my $iid ( keys %$loadshare ) {
         my ( $master, $member ) = split /\./, $iid;
-        next if !defined $member or $member eq $master;
+        next unless defined $member;
         $member_of{$member} = $master;
     }
     return \%member_of;
@@ -235,24 +238,7 @@ sub _lag_vendor_domains {
 sub _lag_vendor_groups {
     my ( $extreme, $groups ) = @_;
 
-    $extreme->_ex_loadshare_masters($groups);
     $extreme->_ex_mlag_ports($groups);
-    return;
-}
-
-# The master is a member of its own aggregate in lag_groups
-sub _ex_loadshare_masters {
-    my ( $extreme, $groups ) = @_;
-
-    my $loadshare = $extreme->ex_loadshare() || {};
-    foreach my $iid ( keys %$loadshare ) {
-        my ( $master, $member ) = split /\./, $iid;
-        next if !defined $member or $member ne $master;
-        my $record = $groups->{$master} or next;
-        $extreme->_lag_place_members( $groups, $master, { $master => 1 },
-            $record->{sources}{members}
-                || 'EXTREME-PORT-MIB::extremePortLoadshare2Status' );
-    }
     return;
 }
 
@@ -265,9 +251,11 @@ sub _ex_mlag_ports {
     foreach my $port ( keys %$ids ) {
         my $aggregate = _ex_aggregate_of( $groups, $port );
         my $members = $aggregate ? $groups->{$aggregate}{members} : {};
-        $aggregate
-            = $extreme->_ex_lone_mlag_port( $groups, $aggregate, $port )
-            unless scalar keys %$members;
+        if ( !scalar keys %$members ) {
+            $aggregate = $port;
+            $extreme->_lag_place_members( $groups, $port, { $port => 1 },
+                'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex' );
+        }
         $groups->{$aggregate}{mc} = {
             kind   => 'mlag',
             group  => $ids->{$port},
@@ -278,25 +266,6 @@ sub _ex_mlag_ports {
             = 'EXTREME-MLAG-MIB::extremeMlagPortId';
     }
     return;
-}
-
-# An MLAG port on a load sharing group of one, or on no load sharing group,
-# is its own aggregate; it is keyed by the load sharing master when it has one
-sub _ex_lone_mlag_port {
-    my ( $extreme, $groups, $aggregate, $port ) = @_;
-
-    my $loadshare = $extreme->ex_loadshare() || {};
-    my $key = $aggregate;
-    foreach my $iid ( keys %$loadshare ) {
-        my ( $master, $member ) = split /\./, $iid;
-        $key = $master if defined $member and $member eq $port;
-    }
-    $key = $port unless defined $key;
-    my $source = $key eq $port && !grep { /^\Q$key\E\./ } keys %$loadshare
-        ? 'EXTREME-MLAG-MIB::extremeMlagPortLocalPortIfIndex'
-        : 'EXTREME-PORT-MIB::extremePortLoadshare2Status';
-    $extreme->_lag_place_members( $groups, $key, { $port => 1 }, $source );
-    return $key;
 }
 
 # The MLAG port is the aggregate's master or a single member of it
@@ -468,11 +437,61 @@ sub _slot_factor {
     return 1000;
 }
 
-# Some versions of the Extreme firmware have vendor-specific tables
-# for this; those are ex_fw_*().  Some don't have these tables,
-# we use the BRIDGE-MIB tables if available then the ex_fw_*() methods.
+# Entries of extremeFdbMacExosFdbTable by index, MAC then VLAN ifIndex. EXOS
+# leaves Q-BRIDGE empty, and its BRIDGE-MIB table has no VLAN and one port per
+# MAC. Empty when Q-BRIDGE has rows, or when no port is a known ifIndex. All
+# fw_* methods and qb_fw_vlan read this one result, so their keys match.
+sub _exos_fdb {
+    my $extreme = shift;
+
+    return $extreme->{_exos_fdb} if $extreme->{_exos_fdb};
+
+    my %fdb;
+    my $ports
+        = keys %{ $extreme->qb_fw_port() || {} }
+        ? {}
+        : $extreme->ex_exos_fw_port() || {};
+    if ( keys %$ports ) {
+        my $status      = $extreme->ex_exos_fw_status() || {};
+        my $vlan_ids    = $extreme->ex_vlan_id()        || {};
+        my %bridge_port = reverse %{ $extreme->bp_index() };
+        foreach my $idx ( keys %$ports ) {
+
+            # Port 0, not learned, has no bridge port either
+            my $port = $bridge_port{ $ports->{$idx} };
+            next unless defined $port;
+
+            my @mac  = split /\./, $idx;
+            my $vlan = pop @mac;
+            $fdb{$idx} = {
+                mac    => join( ':', map { sprintf '%02x', $_ } @mac ),
+                port   => $port,
+                status => $status->{$idx},
+                vlan   => $vlan_ids->{$vlan},
+            };
+        }
+    }
+    return $extreme->{_exos_fdb} = \%fdb;
+}
+
+# One field of _exos_fdb by index, without the entries lacking it.
+sub _exos_fdb_column {
+    my ( $extreme, $field ) = @_;
+
+    my $fdb = $extreme->_exos_fdb();
+    return {
+        map  { $_ => $fdb->{$_}{$field} }
+        grep { defined $fdb->{$_}{$field} } keys %$fdb
+    };
+}
+
+# Q-BRIDGE first, then the EXOS table, then BRIDGE-MIB, then the older vendor
+# table, ex_fw_*(), which some versions of the Extreme firmware have.
 sub fw_mac {
     my $extreme = shift;
+
+    return $extreme->_exos_fdb_column('mac')
+        if keys %{ $extreme->_exos_fdb() };
 
     my $fw_m = $extreme->SUPER::fw_mac();
     return $fw_m if (keys %$fw_m);
@@ -483,6 +502,9 @@ sub fw_mac {
 sub fw_port {
     my $extreme = shift;
 
+    return $extreme->_exos_fdb_column('port')
+        if keys %{ $extreme->_exos_fdb() };
+
     my $fw_p = $extreme->SUPER::fw_port();
     return $fw_p if (keys %$fw_p);
 
@@ -492,10 +514,23 @@ sub fw_port {
 sub fw_status {
     my $extreme   = shift;
 
+    return $extreme->_exos_fdb_column('status')
+        if keys %{ $extreme->_exos_fdb() };
+
     my $fw_s = $extreme->SUPER::fw_status();
     return $fw_s if (keys %$fw_s);
 
     return $extreme->ex_fw_status();
+}
+
+sub qb_fw_vlan {
+    my $extreme = shift;
+    my $partial = shift;
+
+    return $extreme->_exos_fdb_column('vlan')
+        if keys %{ $extreme->_exos_fdb() };
+
+    return $extreme->SUPER::qb_fw_vlan($partial);
 }
 
 # Mapping the virtual VLAN interfaces:
@@ -1595,15 +1630,37 @@ Ignores VLAN meta interfaces and loopback
 
 =item $extreme->fw_mac()
 
-(C<extremeFdbMacFdbMacAddress>)
+Returns reference to hash of forwarding table MAC addresses.
+
+C<fw_mac()>, C<fw_port()>, C<fw_status()> and C<qb_fw_vlan()> read the first
+of these with entries, and share its keys: C<dot1qTpFdbTable>,
+C<extremeFdbMacExosFdbTable>, C<dot1dTpFdbTable>, C<extremeFdbMacFdbTable>.
+ExtremeXOS answers from C<extremeFdbMacExosFdbTable>, which lists a MAC once
+for each VLAN it is in.  The last two give no VLAN.
+
+(C<extremeFdbMacExosFdbMacAddress>, C<extremeFdbMacFdbMacAddress>)
 
 =item $extreme->fw_port()
 
-(C<extremeFdbMacFdbPortIfIndex>)
+Returns reference to hash of forwarding table entries mapped to bridge
+ports.  Entries of C<extremeFdbMacExosFdbTable> with no learned port are left
+out.
+
+(C<extremeFdbMacExosFdbPortIfIndex>, C<extremeFdbMacFdbPortIfIndex>)
 
 =item $extreme->fw_status()
 
-(C<extremeFdbMacFdbStatus>)
+Returns reference to hash of forwarding table entry status.
+
+(C<extremeFdbMacExosFdbStatus>, C<extremeFdbMacFdbStatus>)
+
+=item $extreme->qb_fw_vlan()
+
+Returns reference to hash of forwarding table entry VLAN IDs, keyed like
+C<fw_mac()>.  An entry of C<extremeFdbMacExosFdbTable> whose VLAN has no ID in
+C<extremeVlanIfVlanId> is left out.
+
+(C<extremeFdbMacExosFdbVlanIfIndex>)
 
 =item $extreme->lldp_if()
 
@@ -1976,8 +2033,9 @@ Returns reference to hash mapping VLAN id to domain key, from the index of
 
 Returns a reference to a hash mapping each member port ifIndex to the
 ifIndex of its load sharing master, from C<extremePortLoadshare2Table>.
-The table lists the master as a member of itself; that row is left out.
-Returns an empty hash when the device serves no load sharing rows.
+The master is a port of the group, so it maps to itself, and so does the
+only port of a one-port group. Returns an empty hash when the device serves
+no load sharing rows.
 
 =item $extreme->lag_groups()
 
@@ -2000,8 +2058,8 @@ port id (C<extremeMlagPortId>), C<domain> the peer name
 
 =item *
 
-An MLAG port whose load sharing group has only its master is an
-aggregate of its own, keyed by that master, with the port as its member.
+A load sharing group with one port is an aggregate with that port as its
+only member.
 
 =item *
 
