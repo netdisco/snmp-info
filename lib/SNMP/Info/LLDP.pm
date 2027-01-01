@@ -288,19 +288,33 @@ sub _lldp_lport_id_if {
     return $lookup->{if_name}{$id} // _lldp_desc_if( $id, $r_i_descr );
 }
 
+# One management address of a family per neighbor. A neighbor can announce
+# several: take the first usable one in sorted order, so that every read
+# gives the same one. An unusable address is kept when there is no other.
+sub _lldp_one_addr {
+    my ( $lldp, $family, $unusable, $partial ) = @_;
+
+    my $rman_addr = $lldp->_lldp_rem( 'lldp_rman_addr', $partial );
+
+    my %address;
+    foreach my $key ( sort keys %$rman_addr ) {
+        my ( $index, $proto, $addr ) = $lldp->_lldp_addr_index($key);
+        next unless defined $index and $proto == $family;
+        next
+            if defined $address{$index}
+            and ( $address{$index} !~ $unusable or $addr =~ $unusable );
+        $address{$index} = $addr;
+    }
+    return \%address;
+}
+
 sub lldp_ip {
     my $lldp    = shift;
     my $partial = shift;
 
-    my $rman_addr = $lldp->_lldp_rem( 'lldp_rman_addr', $partial );
-
-    my %lldp_ip;
-    foreach my $key ( keys %$rman_addr ) {
-        my ( $index, $proto, $addr ) = $lldp->_lldp_addr_index($key);
-        next unless defined $index;
-        next unless $proto == 1;
-        $lldp_ip{$index} = $addr;
-    }
+    # 0.0.0.0, loopback and link-local
+    my $unusable = qr/^(?:0[.]0[.]0[.]0$|127[.]|169[.]254[.])/;
+    my %lldp_ip  = %{ $lldp->_lldp_one_addr( 1, $unusable, $partial ) };
 
     # Neighbors often advertise only a MAC chassis ID. Return 0.0.0.0 for
     # them, which callers resolve by looking up c_id among known devices.
@@ -317,32 +331,16 @@ sub lldp_ipv6 {
     my $lldp    = shift;
     my $partial = shift;
 
-    my $rman_addr = $lldp->_lldp_rem( 'lldp_rman_addr', $partial );
-
-    my %lldp_ipv6;
-    foreach my $key ( keys %$rman_addr ) {
-        my ( $index, $proto, $addr ) = $lldp->_lldp_addr_index($key);
-        next unless defined $index;
-        next unless $proto == 2;
-        $lldp_ipv6{$index} = $addr;
-    }
-    return \%lldp_ipv6;
+    # ::, ::1 and link-local
+    my $unusable = qr/^(?:(?:0000:){7}000[01]$|fe[89ab])/;
+    return $lldp->_lldp_one_addr( 2, $unusable, $partial );
 }
 
 sub lldp_mac {
     my $lldp    = shift;
     my $partial = shift;
 
-    my $rman_addr = $lldp->_lldp_rem( 'lldp_rman_addr', $partial );
-
-    my %lldp_ipv6;
-    foreach my $key ( keys %$rman_addr ) {
-        my ( $index, $proto, $addr ) = $lldp->_lldp_addr_index($key);
-        next unless defined $index;
-        next unless $proto == 6;
-        $lldp_ipv6{$index} = $addr;
-    }
-    return \%lldp_ipv6;
+    return $lldp->_lldp_one_addr( 6, qr/^(?:00:){5}00$/, $partial );
 }
 
 sub lldp_addr {
@@ -857,6 +855,10 @@ F<LLDP-V2-MIB> rows carry the (C<ifIndex>) in their index.
 Returns remote IPv4 address.  Returns for all other address types, use
 lldp_addr if you want any return address type.
 
+A neighbor that advertises several IPv4 addresses always returns the same one.
+C<0.0.0.0>, loopback and link-local addresses are returned only when there is
+no other.
+
 A neighbor with a MAC chassis ID (C<lldpRemChassisIdSubtype>) that
 advertises no IPv4 management address returns C<0.0.0.0>, which callers can
 resolve by looking up C<c_id()>. C<0.0.0.0> marks a missing address: it is
@@ -868,6 +870,10 @@ Falls back to F<LLDP-V2-MIB> when F<LLDP-MIB> reports no neighbors.
 
 Returns remote IPv6 address, if known.  Returns for all other address types,
 use lldp_addr if you don't care about return address type.
+
+A neighbor that advertises several IPv6 addresses always returns the same one.
+Unspecified, loopback and link-local addresses are returned only when there is
+no other.
 
 Falls back to F<LLDP-V2-MIB> when F<LLDP-MIB> reports no neighbors.
 

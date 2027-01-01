@@ -479,6 +479,71 @@ sub lldp_ipv6 : Tests(5) {
   );
 }
 
+# Hash order varies between runs, so several neighbors with the same two
+# addresses show a choice that depends on it.
+sub _prime_neighbors_with {
+    my ( $test, @addresses ) = @_;
+
+    my %rows;
+    foreach my $port ( 1 .. 12 ) {
+        $rows{"0.$port.1.$_"} = 'ifIndex' foreach @addresses;
+    }
+    $test->{info}{'_lldp_rman_addr'}       = 1;
+    $test->{info}{store}{lldp_rman_addr}   = \%rows;
+    $test->{info}{'_lldp_rem_id_type'}     = 1;
+    $test->{info}{store}{lldp_rem_id_type} = {};
+    return;
+}
+
+sub several_addresses : Tests(7) {
+    my $test = shift;
+    my $info = $test->{info};
+    my $each = sub {
+        my $addr = shift;
+        return { map { ( "0.$_.1" => $addr ) } 1 .. 12 };
+    };
+
+    # As an HP ProCurve serves it
+    $test->_prime_neighbors_with( '1.4.0.0.0.0', '1.4.10.1.1.1' );
+    is_deeply( $info->lldp_ip(), $each->('10.1.1.1'), '0.0.0.0 is skipped' );
+
+    $test->_prime_neighbors_with( '1.4.192.0.2.9', '1.4.127.0.0.1',
+        '1.4.169.254.1.1' );
+    is_deeply( $info->lldp_ip(), $each->('192.0.2.9'),
+        'Loopback and link-local are skipped' );
+
+    $test->_prime_neighbors_with( '1.4.192.0.2.7', '1.4.192.0.2.5',
+        '1.4.192.0.2.6' );
+    is_deeply( $info->lldp_ip(), $each->('192.0.2.5'),
+        'Same address every time' );
+
+    $test->_prime_neighbors_with('1.4.0.0.0.0');
+    is_deeply( $info->lldp_ip(), $each->('0.0.0.0'),
+        'An only address of 0.0.0.0 is kept' );
+
+    my $global     = '2.16.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.10';
+    my $link_local = '2.16.254.128.0.0.0.0.0.0.0.0.0.0.0.0.0.1';
+    $test->_prime_neighbors_with( $global, $link_local );
+    is_deeply(
+        $info->lldp_ipv6(),
+        $each->('2001:0db8:0000:0000:0000:0000:0000:000a'),
+        'IPv6 link-local is skipped'
+    );
+    $test->_prime_neighbors_with($link_local);
+    is_deeply(
+        $info->lldp_ipv6(),
+        $each->('fe80:0000:0000:0000:0000:0000:0000:0001'),
+        'An only link-local address is kept'
+    );
+
+    $test->_prime_neighbors_with( '6.6.2.0.0.0.0.2', '6.6.2.0.0.0.0.1' );
+    is_deeply(
+        $info->lldp_mac(),
+        $each->('02:00:00:00:00:01'),
+        'Same MAC every time'
+    );
+}
+
 sub lldp_mac : Tests(5) {
   my $test = shift;
 
