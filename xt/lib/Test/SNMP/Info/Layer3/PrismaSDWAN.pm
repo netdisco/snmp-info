@@ -134,4 +134,49 @@ sub interfaces : Tests(1) {
     );
 }
 
+sub i_subinterfaces : Tests(3) {
+    my $test  = shift;
+    my $info  = $test->{info};
+    my %names = (
+        24 => '12',
+        38 => '12.180',
+        59 => '12.220',
+        25 => '13',
+        26 => '13',
+        60 => '13.220',
+        61 => '12.0',
+        62 => '12.4095',
+        63 => '12.220.5',
+        64 => '14.220',
+        66 => '12.221',
+    );
+    my %types = map { $_ => 'ethernetCsmacd' } keys %names;
+    $types{66} = 'tunnel';
+
+    my $data = {
+        '_i_name' => 1,
+        '_i_type' => 1,
+        'store'   => { 'i_name' => \%names, 'i_type' => \%types },
+    };
+    $info->cache($data);
+
+    is_deeply(
+        $info->i_subinterfaces(),
+        { 24 => [ 38, 59 ] },
+        'Uses matching raw Ethernet names and skips ambiguous or invalid tags'
+    );
+    is_deeply( $info->i_vlan(), {},
+        'Subinterfaces do not imply a bridge PVID' );
+
+    $types{59}                       = 'l3ipvlan';
+    $data->{'_i_stack_status'}       = 1;
+    $data->{store}{'i_stack_status'} = { '59.25' => 'active' };
+    $info->cache($data);
+    is_deeply(
+        $info->i_subinterfaces(),
+        { 25 => [59] },
+        'The interface stack takes precedence over name-based relationships'
+    );
+}
+
 1;

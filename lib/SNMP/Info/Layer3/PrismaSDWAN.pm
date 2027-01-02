@@ -89,6 +89,40 @@ sub interfaces {
     return $self->i_index($partial);
 }
 
+sub i_subinterfaces {
+    my $self = shift;
+
+    my $stack = $self->i_stack_status() || {};
+    return $self->SUPER::i_subinterfaces(@_) if keys %$stack;
+
+    # ION can report tagged subinterfaces as Ethernet with no ifStackTable.
+    # Raw ifName contains the parent name, while ifAlias is configurable.
+    my $names    = $self->orig_i_name() || {};
+    my $types    = $self->i_type()      || {};
+    my %ethernet = map { $_ => $names->{$_} }
+        grep {
+        defined $names->{$_} && ( $types->{$_} // '' ) eq 'ethernetCsmacd'
+        }
+        keys %$names;
+
+    my %parents;
+    for my $index ( keys %ethernet ) {
+        my $name = $ethernet{$index};
+        push @{ $parents{$name} }, $index if $name =~ /\A[0-9]+\z/;
+    }
+
+    my %children;
+    for my $index ( sort { $a <=> $b } keys %ethernet ) {
+        my $name = $ethernet{$index};
+        next unless $name =~ /\A([0-9]+)\.([1-9][0-9]{0,3})\z/;
+        my ( $parent, $tag ) = ( $1, $2 );
+        next if $tag > 4094 || @{ $parents{$parent} || [] } != 1;
+        push @{ $children{ $parents{$parent}[0] } }, $index;
+    }
+
+    return \%children;
+}
+
 1;
 __END__
 
@@ -168,6 +202,13 @@ See L<SNMP::Info::Layer3/"GLOBALS">.
 
 Returns a reference to a hash mapping interface indexes to their C<ifIndex>
 values, preserving identifiers from generic discovery.
+
+=item $info->i_subinterfaces()
+
+Returns a reference to a hash of parent C<ifIndex> values and arrays of child
+C<ifIndex> values. Uses the inherited interface stack where available. When
+C<ifStackTable> is empty, recognizes a numeric Ethernet C<ifName> and its
+tagged Ethernet subinterfaces (for example, C<12> and C<12.220>).
 
 =back
 
