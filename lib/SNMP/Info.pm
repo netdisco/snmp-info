@@ -1197,6 +1197,12 @@ Subclass for Palo Alto firewalls.
 
 See documentation in L<SNMP::Info::Layer3::PaloAlto> for details.
 
+=item SNMP::Info::Layer3::PrismaSDWAN
+
+Subclass for Palo Alto Networks Prisma SD-WAN ION devices.
+
+See documentation in L<SNMP::Info::Layer3::PrismaSDWAN> for details.
+
 =item SNMP::Info::Layer3::Passport
 
 Subclass for Avaya/Nortel Ethernet Routing Switch/Passport 8000 series,
@@ -2730,6 +2736,11 @@ sub device_type {
 
     my $id = $info->id() || 'undef';
     my $soid = $id;
+
+    # Physical and virtual ION product OIDs from CGX-MODELS-MIB.
+    # ION devices may omit sysServices.
+    return 'SNMP::Info::Layer3::PrismaSDWAN'
+        if $soid =~ /\A\.?1\.3\.6\.1\.4\.1\.50114\.11\.1\.(?:10|11)\.\d+\z/;
 
     # Ruckus controller product branches are distinct from the AP branch.
     return 'SNMP::Info::Layer3::RuckusController'
