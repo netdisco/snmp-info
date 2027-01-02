@@ -1,3 +1,10 @@
+Version 3.986003
+
+  [NEW FEATURES]
+
+  * #781 Prisma SD-WAN: detect Palo Alto Networks ION devices and report
+    routed subinterface relationships
+
 Version 3.986002 (2027-01-01)
 
   [NEW FEATURES]
