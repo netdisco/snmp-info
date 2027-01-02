@@ -85,6 +85,8 @@ The developer reference is the `EXTENDING SNMP::INFO` section of
   files do not follow it yet, and CI does not check it, so:
   - Run `perltidy --profile=.perltidyrc` on new files. In an existing file,
     tidy it and keep only the hunks covering lines you changed.
+  - Use `--profile=xt/.perltidyrc` for files under `xt/`, test classes
+    included: the tests use 80 columns and a 2-space indent.
   - When a pull request reworks a device class, tidy that class's module and
     its test class whole, in a commit of their own, so review can skip it.
   - Leave shared modules (`Info.pm`, `Layer*.pm`, roles such as `Bridge.pm`)
